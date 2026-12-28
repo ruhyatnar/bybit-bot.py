@@ -6,8 +6,12 @@
 mode = "demo"
 symbol = "BTCUSDT"
 timeframe = "1h"
-# atau "BreakoutSpot" (strategi sendiri, 4h) / "LgbmSpot" (butuh models/lgbm.txt); dua ini tidak bisa live
+# atau "BreakoutSpot" (4h) / "TrendSpot" (1h) / "LgbmSpot" (butuh models/lgbm.txt); tiga ini tidak bisa live
 strategy_name = "EmaCrossSpot"
+# "static" = hanya `symbol`. "trending" = pair yang sedang naik, dipilih otomatis (src/bot_core/pairs.py);
+# hanya mode demo, hanya TrendSpot atau EmaCrossSpot, posisi terbuka tetap satu. `symbol` tidak
+# ditradingkan selama trending, kecuali kebetulan masuk daftar.
+pair_mode = "static"
 capital_usdt = 1000.0       # modal yang boleh dipakai bot, walau saldo akun lebih besar
 
 [strategy]                  # CONTOH untuk menguji alur, bukan strategi yang terbukti untung

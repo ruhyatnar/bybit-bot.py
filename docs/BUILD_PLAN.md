@@ -38,10 +38,15 @@ ide sendiri. Laporan lengkap: `docs/FASE1.md`.
 
 - [ ] `uv run bot run` di mode demo; periksa order pertama di halaman Demo Trading Bybit. (Berjalan di VPS sejak
       28 Des 2026, belum ada order. Empat minggu paling cepat selesai 25 Jan 2027.)
-- [ ] FreqUI: isi `FREQUI_PASSWORD`, jalankan `uv run freqtrade install-ui`, buka http://127.0.0.1:8081.
+- [x] FreqUI dicoba lalu **dihapus**: `bot-web` dipilih sebagai satu-satunya dashboard (laba/rugi sudah setelah
+      pajak; API Freqtrade bisa menjual paksa). Lihat riwayat di `docs/DEMO_LOG.md`.
 - [x] `bot-web`: login, grafik harga dan posisi (TradingView Lightweight Charts), laba/rugi setelah pajak, tombol
       kill switch dengan konfirmasi. Tetap hanya di 127.0.0.1; dari ponsel lewat Tailscale.
-- [ ] Telegram: isi token dan chat ID di `.env`.
+- [ ] Telegram: isi token dan chat ID di `.env`. (Dilewati atas permintaan pemilik.)
+- [x] Pair dinamis (`pair_mode = "trending"`, demo saja): VolumePairList, AgeFilter, SpreadFilter, dan
+      PercentChangePairList dengan blacklist stablecoin, token berleverage, dan saham bertoken. Tetap satu posisi
+      terbuka; dashboard menampilkan progres trade per pasar.
+- [x] Strategi permisif yang sering trading: `TrendSpot` (1 jam). Diperkirakan rugi setelah biaya dan pajak.
 - [x] Layanan systemd atau Docker Compose dengan restart otomatis, dan peringatan jika `updated_at` di
       `data/state.<mode>.json` lebih tua dari 2 menit saat ada posisi terbuka.
 - [x] Cadangan harian folder `data/` (`bot watch`; lihat `docs/OPERASI.md`).
@@ -55,6 +60,10 @@ ide sendiri. Laporan lengkap: `docs/FASE1.md`.
       20% data terakhir tetap terkunci sampai pilihan akhir.
 - [x] Strategi yang memuat model LightGBM dari `models/` dan menolak jalan jika daftar fiturnya berbeda (`LgbmSpot`;
       ditolak di mode live).
+- [x] Jurnal sinyal (langkah pertama): setiap upaya entry dicatat ke `data/signals.<mode>.jsonl` beserta fitur
+      dan alasan diterima atau ditolak. Hanya mengamati; tidak mengubah stake atau keputusan.
+- [ ] Tinjauan `bot-agent` pada 80% data tertua tanpa kunci Bybit (langkah berikutnya).
+- [ ] Skor LightGBM mode bayangan di tiap keputusan, tanpa pernah memblokir (setelah tinjauan agen).
 - [ ] Bandingkan dengan FreqAI (`freqtrade[freqai]`) jika butuh latih ulang otomatis.
 - [x] Agen boleh mengusulkan keluarga strategi lain lewat alat backtest baru; tetap tanpa kunci Bybit, tanpa
       menulis file strategi, dan tanpa melihat data uji akhir.

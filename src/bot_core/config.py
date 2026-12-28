@@ -30,10 +30,21 @@ class Mode(StrEnum):
     LIVE = "live"
 
 
-STRATEGIES = ("EmaCrossSpot", "BreakoutSpot", "LgbmSpot", "RandomSpot")
-RESEARCH_STRATEGIES = ("BreakoutSpot", "LgbmSpot", "RandomSpot")
+class PairMode(StrEnum):
+    STATIC = "static"
+    """Hanya `symbol`."""
+    TRENDING = "trending"
+    """Pair yang sedang naik (`bot_core.pairs`). Hanya demo, posisi terbuka tetap satu."""
+
+
+STRATEGIES = ("EmaCrossSpot", "BreakoutSpot", "LgbmSpot", "RandomSpot", "TrendSpot")
+RESEARCH_STRATEGIES = ("BreakoutSpot", "LgbmSpot", "RandomSpot", "TrendSpot")
 """Ditolak di mode live sampai lulus backtest dan 4 minggu demo (docs/BUILD_PLAN.md, Fase 3)."""
 BREAKOUT_TIMEFRAME = "4h"
+TREND_TIMEFRAME = "1h"
+TRENDING_STRATEGIES = ("TrendSpot", "EmaCrossSpot")
+"""Strategi yang boleh memakai pair_mode "trending". LgbmSpot dilatih untuk satu pasar, BreakoutSpot
+hanya diuji di 4h, dan RandomSpot hanya untuk menguji alur order."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -69,6 +80,7 @@ class BotConfig:
     risk: RiskConfig
     mode: Mode = Mode.DEMO
     strategy_name: str = "EmaCrossSpot"
+    pair_mode: PairMode = PairMode.STATIC
 
     @property
     def pair(self) -> str:
@@ -85,6 +97,8 @@ class BotConfig:
             raise LiveNotEnabledError
         if self.mode is Mode.LIVE and self.strategy_name in RESEARCH_STRATEGIES:
             raise ConfigError(f"{self.strategy_name} masih strategi riset; belum boleh live")
+        if self.pair_mode is PairMode.TRENDING and self.mode is not Mode.DEMO:
+            raise ConfigError('pair_mode "trending" hanya untuk mode demo')
         return self.mode
 
 
@@ -119,13 +133,20 @@ def parse_config(text: str) -> BotConfig:
         data = tomllib.loads(text)
     except tomllib.TOMLDecodeError as e:
         raise ConfigError(f"konfigurasi tidak valid: {e}") from e
-    known = {"mode", "symbol", "timeframe", "capital_usdt", "strategy", "risk", "strategy_name"}
+    known = {
+        "mode", "symbol", "pair_mode", "timeframe", "capital_usdt", "strategy_name", "strategy",
+        "risk",
+    }  # fmt: skip
     if unknown := sorted(data.keys() - known):
         raise ConfigError(f"tidak dikenal: {', '.join(unknown)}")
     try:
         mode = Mode(data.get("mode", "demo"))
     except ValueError as e:
         raise ConfigError('mode harus "demo", "dryrun", atau "live"') from e
+    try:
+        pair_mode = PairMode(data.get("pair_mode", "static"))
+    except ValueError as e:
+        raise ConfigError('pair_mode harus "static" atau "trending"') from e
     symbol, timeframe = data.get("symbol"), data.get("timeframe")
     if not (isinstance(symbol, str) and symbol.isalnum() and symbol.isupper()) or not (
         symbol.endswith("USDT") and len(symbol) > 4
@@ -142,6 +163,7 @@ def parse_config(text: str) -> BotConfig:
     cfg = BotConfig(
         mode=mode,
         strategy_name=strategy_name,
+        pair_mode=pair_mode,
         symbol=symbol,
         timeframe=timeframe,
         capital_usdt=float(capital),
@@ -181,6 +203,18 @@ def _validate(cfg: BotConfig) -> None:
         (
             cfg.strategy_name != "BreakoutSpot" or cfg.timeframe == BREAKOUT_TIMEFRAME,
             f"BreakoutSpot hanya diuji di timeframe {BREAKOUT_TIMEFRAME}",
+        ),
+        (
+            cfg.strategy_name != "TrendSpot" or cfg.timeframe == TREND_TIMEFRAME,
+            f"TrendSpot hanya berjalan di timeframe {TREND_TIMEFRAME}",
+        ),
+        (
+            cfg.pair_mode is PairMode.STATIC or cfg.mode is Mode.DEMO,
+            'pair_mode "trending" hanya untuk mode demo',
+        ),
+        (
+            cfg.pair_mode is PairMode.STATIC or cfg.strategy_name in TRENDING_STRATEGIES,
+            f'pair_mode "trending" hanya untuk {" atau ".join(TRENDING_STRATEGIES)}',
         ),
     ]
     for ok, message in checks:

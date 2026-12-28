@@ -84,6 +84,11 @@ def activate_kill(root: Path) -> None:
     path.write_text(datetime.now(UTC).isoformat(), encoding="utf-8")
 
 
+def signals_path(root: Path, mode: str) -> Path:
+    """Jurnal keputusan entry, satu JSON per baris."""
+    return root / "data" / f"signals.{mode}.jsonl"
+
+
 def chart_path(root: Path, mode: str) -> Path:
     """Lilin terakhir yang dilihat strategi, ditulis bot untuk dashboard."""
     return root / "data" / f"chart.{mode}.json"

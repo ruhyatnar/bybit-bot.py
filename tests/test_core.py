@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import math
 from dataclasses import replace
 from datetime import UTC, datetime
@@ -15,11 +16,19 @@ from bot_core.backtest import (
     run_ema_cross,
     split_holdout,
 )
-from bot_core.config import ConfigError, LiveNotEnabledError, Mode, parse_config
+from bot_core.config import ConfigError, LiveNotEnabledError, Mode, PairMode, parse_config
 from bot_core.costs import buy_cost, freqtrade_fee, sell_proceeds
+from bot_core.pairs import pair_blacklist, pair_whitelist, pairlists, require_pair
 from bot_core.risk import RiskGuard
-from bot_core.signals import add_breakout_signals, add_random_signals, add_signals, candle_draws
-from helpers import BREAKOUT, EXAMPLE, RANDOM, random_walk
+from bot_core.signal_journal import append, signal_record
+from bot_core.signals import (
+    add_breakout_signals,
+    add_random_signals,
+    add_signals,
+    add_trend_signals,
+    candle_draws,
+)
+from helpers import BREAKOUT, EXAMPLE, RANDOM, TREND, TRENDING, random_walk
 
 CFG = parse_config(EXAMPLE)
 NO_TAX = replace(CFG.risk, sell_tax_rate=0.0)
@@ -314,3 +323,223 @@ def test_random_signal_rate_follows_probability():
     often = add_random_signals(random_walk(4000), CFG.strategy, p_entry=0.5, p_exit=0.3)
     assert 0.45 <= often["cross_up"].mean() <= 0.55
     assert 0.25 <= often["cross_down"].mean() <= 0.35
+
+
+# --- Mode pair: statis atau dinamis (trending, hanya demo) ---
+
+
+def test_pair_mode_is_static_unless_asked():
+    assert 'pair_mode = "static"' in EXAMPLE
+    assert CFG.pair_mode is PairMode.STATIC
+    without = EXAMPLE.replace('pair_mode = "static"', "")
+    assert parse_config(without).pair_mode is PairMode.STATIC
+
+
+@pytest.mark.parametrize("strategy", ["TrendSpot", "EmaCrossSpot"])
+def test_trending_pairs_are_allowed_in_demo(strategy):
+    cfg = parse_config(TRENDING.replace('"TrendSpot"', f'"{strategy}"'))
+    assert (cfg.pair_mode, cfg.effective_mode(None)) == (PairMode.TRENDING, Mode.DEMO)
+    assert cfg.pair == "BTC/USDT"
+
+
+@pytest.mark.parametrize("mode", ["live", "dryrun"])
+def test_trending_pairs_are_refused_outside_demo(mode):
+    with pytest.raises(ConfigError, match="demo"):
+        parse_config(TRENDING.replace('mode = "demo"', f'mode = "{mode}"'))
+
+
+def test_trending_pairs_are_refused_when_mode_is_changed_in_code():
+    cfg = replace(parse_config(TRENDING), mode=Mode.LIVE, strategy_name="EmaCrossSpot")
+    with pytest.raises(ConfigError, match="demo"):
+        cfg.effective_mode("true")
+
+
+@pytest.mark.parametrize("strategy", ["LgbmSpot", "BreakoutSpot", "RandomSpot"])
+def test_trending_pairs_are_refused_for_other_strategies(strategy):
+    text = TRENDING.replace('"TrendSpot"', f'"{strategy}"')
+    if strategy == "BreakoutSpot":
+        text = text.replace('timeframe = "1h"', 'timeframe = "4h"')
+    with pytest.raises(ConfigError, match="pair_mode"):
+        parse_config(text)
+
+
+@pytest.mark.parametrize("value", ['"Trending"', '"dynamic"', "true", "1"])
+def test_rejects_unknown_pair_mode(value):
+    with pytest.raises(ConfigError, match="pair_mode"):
+        parse_config(EXAMPLE.replace('pair_mode = "static"', f"pair_mode = {value}"))
+
+
+def test_trend_strategy_runs_in_demo_on_1h_only_and_never_live():
+    assert parse_config(TREND).effective_mode(None) is Mode.DEMO
+    with pytest.raises(ConfigError, match="1h"):
+        parse_config(TREND.replace('timeframe = "1h"', 'timeframe = "5m"'))
+    live = parse_config(TREND.replace('mode = "demo"', 'mode = "live"'))
+    with pytest.raises(ConfigError, match="riset"):
+        live.effective_mode("true")
+
+
+def test_static_mode_trades_exactly_the_configured_pair():
+    assert pairlists(PairMode.STATIC) == [{"method": "StaticPairList"}]
+    assert pair_whitelist(CFG) == ["BTC/USDT"]
+    assert pair_blacklist(PairMode.STATIC) == []
+
+
+def test_trending_chain_filters_by_volume_age_spread_and_capped_change():
+    chain = pairlists(PairMode.TRENDING)
+    assert [p["method"] for p in chain] == [
+        "VolumePairList",
+        "PairInformationFilter",
+        "PairInformationFilter",
+        "AgeFilter",
+        "SpreadFilter",
+        "PercentChangePairList",
+    ]
+    volume, xstocks, mstocks, age, spread, change = chain
+    assert (volume["number_assets"], volume["sort_key"], volume["min_value"]) == (
+        30,
+        "quoteVolume",
+        10_000_000,
+    )
+    for rule, kind in ((xstocks, "xstocks"), (mstocks, "mstocks")):
+        assert rule["selection_mode"] == "blacklist"
+        assert (rule["info_key"], rule["info_compare_value"]) == ("info.symbolType", kind)
+    assert age["min_days_listed"] == 30
+    assert spread["max_spread_ratio"] == 0.002
+    assert (change["sort_direction"], change["min_value"], change["max_value"]) == ("desc", 0, 25)
+    assert change["number_assets"] == 8
+    assert pair_whitelist(parse_config(TRENDING)) == []
+
+
+def test_changing_the_returned_lists_does_not_change_the_rules():
+    pairlists(PairMode.TRENDING)[0]["min_value"] = 0
+    pair_blacklist(PairMode.TRENDING).clear()
+    assert pairlists(PairMode.TRENDING)[0]["min_value"] == 10_000_000
+    assert pair_blacklist(PairMode.TRENDING)
+
+
+@pytest.mark.parametrize("pair", ["BTC/USDT", "1000PEPE/USDT", "BTC3L/USDT"])
+def test_accepts_usdt_spot_pair_names(pair):
+    assert require_pair(pair) == pair
+
+
+@pytest.mark.parametrize(
+    "pair",
+    ["../x", "../x/USDT", "..%2F/USDT", "BTC/USDT/../x", "BTC_USDT", "BTC/USDC", "/USDT", ""],
+)
+def test_rejects_pair_names_that_could_escape_a_path(pair):
+    with pytest.raises(ValueError, match="pair"):
+        require_pair(pair)
+
+
+@pytest.mark.parametrize("symbol", ["../xUSDT", "../../USDT", "BTC/../USDT"])
+def test_symbol_with_path_traversal_is_rejected(symbol):
+    with pytest.raises(ConfigError, match="symbol"):
+        parse_config(EXAMPLE.replace('symbol = "BTCUSDT"', f'symbol = "{symbol}"'))
+
+
+# --- TrendSpot: beli selama tren naik ---
+
+
+def closes(values: list[float]) -> pd.DataFrame:
+    close = pd.Series(values, dtype=float)
+    return pd.DataFrame(
+        {"open": close, "high": close + 1, "low": close - 1, "close": close, "volume": 1.0}
+    )
+
+
+def test_trend_signals_do_not_look_ahead():
+    df = random_walk(600)
+    changed = df.copy()
+    changed.loc[550:, ["open", "high", "low", "close"]] *= 3
+    a = add_trend_signals(df, CFG.strategy)[:550]
+    b = add_trend_signals(changed, CFG.strategy)[:550]
+    pd.testing.assert_frame_equal(a, b)
+    assert a["cross_up"].any() and a["cross_down"].any()
+
+
+def test_trend_entry_is_a_state_that_holds_while_the_trend_lasts():
+    out = add_trend_signals(closes([100.0 + i for i in range(200)]), CFG.strategy)
+    warm = CFG.strategy.ema_slow + 1
+    assert not out["cross_up"].iloc[:warm].any()  # EMA belum cukup data
+    assert out["cross_up"].iloc[warm:].all()  # bukan hanya saat memotong
+    assert not out["cross_down"].any()
+    assert (out["stop_low"].iloc[10:] < out["close"].iloc[10:]).all()
+
+
+def test_trend_entry_needs_price_above_fast_above_slow_and_volume():
+    df = closes([100.0 + i for i in range(200)])
+    df.loc[150, "volume"] = 0.0
+    df.loc[180, ["close", "low"]] = 260.0  # di bawah EMA cepat, masih di atas EMA lambat
+    out = add_trend_signals(df, CFG.strategy)
+    assert not out["cross_up"].iloc[150] and out["cross_up"].iloc[151]
+    row = out.iloc[180]
+    assert row["ema_slow"] < row["close"] < row["ema_fast"]
+    assert not row["cross_up"] and not row["cross_down"]
+
+
+def test_trend_exit_is_a_close_below_the_slow_ema():
+    df = closes([100.0 + i for i in range(200)] + [200.0])
+    out = add_trend_signals(df, CFG.strategy)
+    last = out.iloc[-1]
+    assert last["close"] < last["ema_slow"]
+    assert last["cross_down"] and not last["cross_up"]
+    assert last["stop_low"] == df["low"].iloc[-CFG.strategy.stop_lookback :].min()
+
+
+def test_trend_signals_follow_the_configured_ema_periods():
+    text = EXAMPLE.replace("ema_fast = 20", "ema_fast = 5").replace("ema_slow = 50", "ema_slow = 8")
+    cfg = parse_config(text).strategy
+    df = closes([100.0 + i for i in range(40)])
+    out = add_trend_signals(df, cfg)
+    pd.testing.assert_series_equal(out["ema_slow"], add_signals(df, cfg)["ema_slow"])
+    assert out["cross_up"].iloc[9:].all() and not out["cross_up"].iloc[:9].any()
+
+
+# --- Jurnal sinyal ---
+
+
+def journal_record(**change):
+    args = {
+        "now": datetime(2026, 1, 1, 12, 0, 5, tzinfo=UTC), "pair": "BTC/USDT", "timeframe": "1h",
+        "mode": "demo", "allowed": True, "reason": "", "stake_usdt": 80.0, "rate": 100.0,
+        "stop": 95.0, "candle_open": datetime(2026, 1, 1, 11, tzinfo=UTC),
+        "candle": {"ret_1": 0.01, "ret_4": float("nan"), "close": 100.0},
+    }  # fmt: skip
+    return signal_record(**args | change)
+
+
+def test_signal_record_fields_and_nan_becomes_null():
+    assert journal_record() == {
+        "ts_ms": 1_767_268_805_000,
+        "pair": "BTC/USDT",
+        "timeframe": "1h",
+        "candle_open_ms": 1_767_265_200_000,
+        "mode": "demo",
+        "allowed": True,
+        "reason": "",
+        "stake_usdt": 80.0,
+        "rate": 100.0,
+        "stop": 95.0,
+        "features": {"ret_1": 0.01, "ret_4": None},  # hanya kolom FEATURES yang ada
+    }
+    rejected = journal_record(allowed=False, stop=float("nan"), rate=np.float64("inf"))
+    assert rejected["stop"] is None and rejected["rate"] is None
+
+
+def test_signal_record_refuses_a_malformed_pair():
+    with pytest.raises(ValueError, match="pair"):
+        journal_record(pair="../../.env")
+
+
+def test_journal_appends_one_json_line_per_call(tmp_path):
+    path = tmp_path / "data" / "signals.demo.jsonl"
+    assert append(path, journal_record()) and append(path, journal_record(reason="rugi → stop"))
+    text = path.read_text(encoding="utf-8")
+    assert text.endswith("\n")
+    first, second = [json.loads(line) for line in text.splitlines()]
+    assert first == journal_record() and second["reason"] == "rugi → stop"
+
+
+def test_journal_survives_a_broken_directory(tmp_path):
+    (tmp_path / "data").write_text("ini file, bukan folder")
+    assert append(tmp_path / "data" / "signals.demo.jsonl", journal_record()) is False

@@ -34,6 +34,20 @@ def add_signals(df: pd.DataFrame, cfg: StrategyConfig) -> pd.DataFrame:
     return df
 
 
+def add_trend_signals(df: pd.DataFrame, cfg: StrategyConfig) -> pd.DataFrame:
+    """TrendSpot: beli SELAMA tutup > EMA cepat > EMA lambat, jual saat tutup di bawah EMA lambat.
+
+    Kolomnya sama dengan add_signals, tetapi cross_up dan cross_down di sini berarti keadaan, bukan
+    perpotongan. Stop = stop_low (harga terendah `stop_lookback` lilin).
+    """
+    df = add_signals(df, cfg)
+    warm = pd.Series(range(len(df)), index=df.index) >= cfg.ema_slow + 1
+    up = (df["close"] > df["ema_fast"]) & (df["ema_fast"] > df["ema_slow"])
+    df["cross_up"] = up & (df["volume"] > 0) & warm
+    df["cross_down"] = df["close"] < df["ema_slow"]
+    return df
+
+
 def add_breakout_signals(df: pd.DataFrame, entry: int, exit_: int) -> pd.DataFrame:
     """Beli saat tutup di atas harga tertinggi `entry` lilin sebelumnya; jual saat tutup di bawah
     harga terendah `exit_` lilin sebelumnya. Dipakai BreakoutSpot, backtest sederhana, dan riset.

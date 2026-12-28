@@ -17,7 +17,14 @@ from pathlib import Path
 import pandas as pd
 
 from bot_core import backtest
-from bot_core.config import TIMEFRAME_SECONDS, BotConfig, ConfigError, Mode, load_config
+from bot_core.config import (
+    TIMEFRAME_SECONDS,
+    BotConfig,
+    ConfigError,
+    Mode,
+    PairMode,
+    load_config,
+)
 from bot_core.env import (
     KEY_VARS,
     config_path,
@@ -59,6 +66,12 @@ def _run_child(command: list[str], cwd: Path, env: dict[str, str]) -> int:
         signal.signal(signal.SIGTERM, previous)
 
 
+def _market(cfg: BotConfig) -> str:
+    if cfg.pair_mode is PairMode.TRENDING:
+        return "dinamis (trending, hanya demo)"
+    return cfg.pair
+
+
 def _timerange(days: int) -> str:
     return f"{datetime.now(UTC) - timedelta(days=days):%Y%m%d}-"
 
@@ -66,7 +79,8 @@ def _timerange(days: int) -> str:
 def cmd_check(args: argparse.Namespace) -> int:
     _, cfg, env = load_project()
     print(f"mode di konfigurasi : {cfg.mode}")
-    print(f"pasar               : {cfg.pair} {cfg.timeframe}, modal {cfg.capital_usdt:g} USDT")
+    market = f"{_market(cfg)} {cfg.timeframe}"
+    print(f"pasar               : {market}, modal {cfg.capital_usdt:g} USDT")
     print(f"biaya / pajak jual  : {cfg.risk.fee_rate:.2%} / {cfg.risk.sell_tax_rate:.2%}")
     for mode, names in KEY_VARS.items():
         for name in names or ():
@@ -77,6 +91,9 @@ def cmd_check(args: argparse.Namespace) -> int:
 
 def cmd_download(args: argparse.Namespace) -> int:
     root, cfg, env = load_project()
+    if cfg.pair_mode is PairMode.TRENDING:
+        # Daftar trending berganti terus dan tidak bisa di-backtest; unduh pair cadangan saja.
+        cfg = replace(cfg, pair_mode=PairMode.STATIC)
     extra = ["--timeframes", cfg.timeframe, "--timerange", _timerange(args.days)]
     return _run_freqtrade(root, cfg, Mode.DRYRUN, env, ["download-data", *extra, *args.extra])
 
@@ -98,7 +115,7 @@ def cmd_compare(args: argparse.Namespace) -> int:
     """Strategi di bot.toml dibanding beli lalu simpan, dengan dua tarif pajak."""
     root = project_root()
     cfg = load_config(config_path(root))
-    if cfg.strategy_name in ("LgbmSpot", "RandomSpot"):
+    if cfg.strategy_name in ("LgbmSpot", "RandomSpot", "TrendSpot"):
         raise ConfigError(
             f"{cfg.strategy_name} tidak punya backtest sederhana; pakai `bot backtest`"
         )
@@ -149,7 +166,7 @@ def cmd_run(args: argparse.Namespace) -> int:
         raise ConfigError(f"bot mode {mode} sepertinya sudah berjalan")
     if kill_path(root).exists() or (state and state.killed):
         print("PERHATIAN: kill switch masih aktif; bot tidak akan membuka posisi baru.")
-    print(f"bot: mode {mode}, pasar {cfg.pair}")
+    print(f"bot: mode {mode}, pasar {_market(cfg)}")
     return _run_freqtrade(root, cfg, mode, env, ["trade", "--strategy", cfg.strategy_name])
 
 

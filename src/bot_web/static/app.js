@@ -21,6 +21,9 @@ const signed = n => {
 const tone = n => (signed(n)[0] === '+' ? 'up' : signed(n)[0] === '−' ? 'down' : '');
 const percent = n => number(n * 100) + '%';
 const coin = n => n.toLocaleString('id-ID', {maximumFractionDigits: 8});
+// Harga koin murah butuh lebih banyak desimal daripada BTC, supaya tidak tampil "0,00".
+const priceDigits = p => (!p || Math.abs(p) >= 100 ? 2 : Math.min(10, 4 - Math.floor(Math.log10(Math.abs(p)))));
+const rate = (p, digits = priceDigits(p)) => number(p, digits);
 const dateTime = date =>
   date.toLocaleString('id-ID', {day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit'});
 // Freqtrade menyimpan waktu UTC tanpa zona.
@@ -92,10 +95,12 @@ function describe(s) {
   if (s.daily_loss.used >= s.daily_loss.limit) return {
     title: 'Batas rugi harian tercapai', detail: 'Bot berjalan, tapi baru boleh membeli lagi besok (hari UTC).',
   };
-  return {
-    title: open ? `Bot berjalan, memegang ${held}` : 'Bot berjalan, tanpa posisi',
-    detail: open ? 'Bot menjaga stop dan menunggu sinyal jual.' : 'Menunggu sinyal beli berikutnya.',
+  if (open) return {title: `Bot berjalan, memegang ${held}`, detail: 'Bot menjaga stop dan menunggu sinyal jual.'};
+  if (s.pair_mode === 'trending') return {
+    title: 'Bot berjalan, mencari sinyal beli di pasar yang sedang naik',
+    detail: 'Tidak ada posisi terbuka. Bot memantau beberapa pasar USDT dan memegang paling banyak satu posisi.',
   };
+  return {title: `Bot berjalan, menunggu sinyal beli ${s.pair}`, detail: 'Tidak ada posisi terbuka.'};
 }
 
 function showLimit(name, {used, limit}) {
@@ -112,9 +117,10 @@ function showPositions(s) {
   replaceChanged($('position'), ...s.positions.map(p => {
     const list = element('dl', '', {className: 'facts'});
     const facts = [
+      ['Pasar', p.pair],
       ['Jumlah', `${coin(p.amount)} ${p.pair.split('/')[0]}`],
-      ['Harga beli', number(p.open_rate)],
-      ['Stop', p.stop_loss ? number(p.stop_loss) : 'belum ada'],
+      ['Harga beli', rate(p.open_rate)],
+      ['Stop', p.stop_loss ? rate(p.stop_loss) : 'belum ada'],
       ['Hasil jika kena stop', p.result_at_stop === null ? 'belum diketahui' : `${signed(p.result_at_stop)} USDT`],
       ['Dibeli', dateTime(utc(p.open_date))],
     ];
@@ -131,7 +137,7 @@ function showStatus(s) {
   setText('headline', view.title);
   setText('detail', view.detail);
   document.title = `${view.title} | Bot Bybit`;
-  setText('market', `${s.symbol} ${s.timeframe}`);
+  setText('market', `${s.pair_mode === 'trending' ? 'Pasar trending' : s.pair} ${s.timeframe}`);
   setText('mode', MODES[s.mode] || s.mode, s.live_trading ? 'down' : 'muted');
   $('kill-box').hidden = s.kill_switch;
   $('kill').hidden = false;
@@ -149,8 +155,59 @@ function showStatus(s) {
   setText('daily-note', 'Di garis batas, bot berhenti membeli sampai pukul '
     + `${reset.toLocaleTimeString('id-ID', {hour: '2-digit', minute: '2-digit'})} waktu perangkat ini.`);
   showPositions(s);
+  showPairs(s.pairs);
   $('content').hidden = false;
 }
+
+// --- Daftar pasar ---
+
+const PAIRS_SHOWN = 5;
+let chosen = null; // pilihan pemilik; null = ikuti posisi terbuka, lalu trade terbaru
+let showAllPairs = false;
+// null jika belum ada posisi maupun trade: grafiknya mengikuti pair yang ditulis bot.
+const selectedPair = () => chosen ?? current?.pairs[0]?.pair ?? null;
+
+function showPairs(pairs) {
+  $('pairs').hidden = $('pairs-note').hidden = !pairs.length;
+  $('pairs-empty').hidden = pairs.length > 0;
+  $('more-pairs').hidden = pairs.length <= PAIRS_SHOWN;
+  setText('more-pairs', showAllPairs ? `Tampilkan ${PAIRS_SHOWN} teratas` : `Tampilkan semua pasar (${pairs.length})`);
+  const selected = selectedPair();
+  const focused = document.activeElement?.dataset.pair;
+  const shown = pairs.filter((p, i) => showAllPairs || i < PAIRS_SHOWN || p.pair === selected);
+  replaceChanged($('pair-rows'), ...shown.map(p => {
+    const row = element('tr', '');
+    const name = element('th', '', {scope: 'row'});
+    const button = element('button', '', {type: 'button'});
+    const [base, quote] = p.pair.split('/');
+    button.append(`${base}/`, document.createElement('wbr'), quote); // di layar sempit patah di garis miring
+    button.dataset.pair = p.pair;
+    button.setAttribute('aria-pressed', String(p.pair === selected));
+    name.append(button);
+    if (p.open) name.append(element('span', 'posisi terbuka', {className: 'muted small'}));
+    row.append(name, element('td', `${p.wins} dari ${p.trades}`, {className: 'num'}),
+      element('td', signed(p.pnl), {className: `num ${tone(p.pnl)}`}));
+    return row;
+  }));
+  // Baris yang diganti tidak boleh membuang fokus keyboard.
+  if (focused) $('pair-rows').querySelector(`[data-pair="${focused}"]`)?.focus();
+}
+
+function choose(pair) {
+  chosen = pair === current.pairs[0]?.pair ? null : pair;
+  showPairs(current.pairs);
+  // Lilin pair lama tidak boleh tampil di bawah judul pair baru selama memuat.
+  if (pair !== price.pair) {
+    priceTitle(pair);
+    priceMessage(`Memuat grafik ${pair}…`);
+  }
+  loadPrice();
+}
+$('pair-rows').addEventListener('click', event => {
+  const button = event.target.closest('button');
+  if (button) choose(button.dataset.pair);
+});
+$('more-pairs').addEventListener('click', () => { showAllPairs = !showAllPairs; showPairs(current.pairs); });
 
 // --- Grafik ---
 
@@ -159,22 +216,24 @@ const axisTime = (time, type) => new Date(time * 1000).toLocaleString('id-ID',
   type >= 3 ? {hour: '2-digit', minute: '2-digit'} : type === 2 ? {day: 'numeric', month: 'short'}
     : type === 1 ? {month: 'short'} : {year: 'numeric'});
 
-function chartOptions() {
+function chartOptions(digits = 2) {
   return {
     autoSize: true,
     layout: {background: {color: 'transparent'}, textColor: color('muted'), fontFamily: '"Fira Sans", sans-serif'},
     grid: {vertLines: {visible: false}, horzLines: {color: color('track')}},
     rightPriceScale: {borderColor: color('line')},
     timeScale: {borderColor: color('line'), timeVisible: true, secondsVisible: false, tickMarkFormatter: axisTime},
-    localization: {priceFormatter: n => number(n), timeFormatter: t => dateTime(new Date(t * 1000))},
+    localization: {priceFormatter: n => number(n, digits), timeFormatter: t => dateTime(new Date(t * 1000))},
     // Roda mouse dan geser vertikal tetap menggulir halaman.
     handleScroll: {mouseWheel: false, vertTouchDrag: false},
     handleScale: {mouseWheel: false},
   };
 }
 
-const price = {chart: null, candles: [], bars: NARROW ? 72 : 200, lines: [], signature: '',
-  labels: ['EMA cepat', 'EMA lambat']};
+const DEFAULT_LABELS = ['EMA cepat', 'EMA lambat'];
+// `pair` adalah pemilik lilin yang sedang tampil; null jika tidak ada grafik.
+const price = {chart: null, pair: null, candles: [], digits: 2, bars: NARROW ? 72 : 200, lines: [], signature: '',
+  labels: DEFAULT_LABELS};
 const result = {chart: null, signature: ''};
 
 function priceColors() {
@@ -187,7 +246,7 @@ function priceColors() {
 }
 
 function createPriceChart() {
-  price.chart = LC.createChart($('price-chart'), chartOptions());
+  price.chart = LC.createChart($('price-chart'), chartOptions(price.digits));
   const quiet = {lineWidth: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false};
   price.fast = price.chart.addSeries(LC.LineSeries, quiet);
   price.slow = price.chart.addSeries(LC.LineSeries, {...quiet, lineStyle: LC.LineStyle.Dashed});
@@ -200,15 +259,16 @@ function createPriceChart() {
 function showLegend(candle = price.candles.at(-1)) {
   if (!candle) return;
   const [time, open, high, low, close, fast, slow] = candle;
+  const show = value => rate(value, price.digits);
   const ema = (value, name, className) => {
-    const el = element('span', `${name} ${number(value)}`);
+    const el = element('span', `${name} ${show(value)}`);
     el.prepend(element('span', '', {className}));
     return el;
   };
   $('legend').replaceChildren(
     element('strong', dateTime(new Date(time * 1000))),
-    element('span', `Buka ${number(open)}`), element('span', `Tertinggi ${number(high)}`),
-    element('span', `Terendah ${number(low)}`), element('span', `Tutup ${number(close)}`),
+    element('span', `Buka ${show(open)}`), element('span', `Tertinggi ${show(high)}`),
+    element('span', `Terendah ${show(low)}`), element('span', `Tutup ${show(close)}`),
     ema(fast, price.labels[0], 'key'), ema(slow, price.labels[1], 'key slow'),
   );
 }
@@ -220,8 +280,15 @@ function showRange() {
   else price.chart.timeScale().setVisibleLogicalRange({from: n - price.bars, to: n + 3});
 }
 
-function showTradesOnChart(positions, trades) {
+function showTradesOnChart() {
   const candles = price.candles;
+  if (!candles.length) return;
+  // Hanya transaksi milik pair yang lilinnya tampil.
+  const positions = current.positions.filter(p => p.pair === price.pair);
+  const trades = shownTrades.filter(t => t.pair === price.pair);
+  const signature = JSON.stringify([price.pair, positions, trades.length, trades[0]?.close_date, candles.at(-1)[0]]);
+  if (signature === price.signature) return;
+  price.signature = signature;
   const step = candles.length > 1 ? candles[1][0] - candles[0][0] : 0;
   const events = [
     ...trades.flatMap(t => [[t.open_date, 'buy'], [t.close_date, 'sell']]),
@@ -246,33 +313,72 @@ function showTradesOnChart(positions, trades) {
   ]);
 }
 
-function showPrice(candles, positions, trades) {
-  $('price-body').hidden = !candles.length;
-  $('price-empty').hidden = candles.length > 0;
-  $('ranges').hidden = !candles.length;
+const priceTitle = pair => setText('price-title', pair ? `Harga ${pair} dan transaksi bot` : 'Harga dan transaksi bot');
+
+// Ganti grafik dengan pesan. `other` = pair yang lilinnya tersedia, ditawarkan lewat tombol.
+function priceMessage(text, other) {
+  price.pair = null;
+  price.candles = [];
+  $('price-body').hidden = $('ranges').hidden = true;
+  $('price-empty').hidden = false;
+  setText('price-empty', text);
+  $('show-chart-pair').hidden = !other;
+  if (other) {
+    $('show-chart-pair').dataset.other = other;
+    setText('show-chart-pair', `Lihat grafik ${other}`);
+  }
+}
+
+function showPrice({pair = selectedPair(), candles, lines, chart_pair}) {
+  priceTitle(pair);
   if (!candles.length) {
-    setText('price-empty', 'Belum ada lilin. Grafik terisi setelah bot berjalan dan membaca lilin pertama.');
+    priceMessage(chart_pair
+      ? `Grafik ${pair} tidak tersedia. Bot hanya menulis lilin satu pasar, sekarang ${chart_pair}.`
+      : 'Belum ada lilin. Grafik terisi setelah bot berjalan dan membaca lilin pertama.', chart_pair);
     return;
   }
-  if (!price.chart) createPriceChart();
-  const isNew = candles.at(-1)[0] !== price.candles.at(-1)?.[0] || candles.length !== price.candles.length;
+  const isNew = pair !== price.pair || candles.at(-1)[0] !== price.candles.at(-1)?.[0]
+    || candles.length !== price.candles.length;
+  $('price-body').hidden = $('ranges').hidden = false;
+  $('price-empty').hidden = $('show-chart-pair').hidden = true;
+  price.pair = pair;
   price.candles = candles;
+  price.labels = lines ?? DEFAULT_LABELS;
+  price.digits = priceDigits(candles.at(-1)[4]);
+  if (!price.chart) createPriceChart();
   if (isNew) {
+    price.chart.applyOptions(chartOptions(price.digits));
+    const priceFormat = {type: 'price', precision: price.digits, minMove: 10 ** -price.digits};
+    for (const series of [price.series, price.fast, price.slow]) series.applyOptions({priceFormat});
     price.series.setData(candles.map(([time, open, high, low, close]) => ({time, open, high, low, close})));
     price.fast.setData(candles.map(c => ({time: c[0], value: c[5]})));
     price.slow.setData(candles.map(c => ({time: c[0], value: c[6]})));
     showRange();
     showLegend();
     const last = candles.at(-1);
-    $('price-chart').setAttribute('aria-label',
-      `Grafik lilin ${current?.symbol ?? ''}. Tutup terakhir ${number(last[4])} pada ${dateTime(new Date(last[0] * 1000))}.`);
+    $('price-chart').setAttribute('aria-label', `Grafik lilin ${pair}. Tutup terakhir `
+      + `${rate(last[4], price.digits)} pada ${dateTime(new Date(last[0] * 1000))}.`);
   }
-  const signature = JSON.stringify([positions, trades.length, candles.at(-1)[0]]);
-  if (signature !== price.signature) {
-    price.signature = signature;
-    showTradesOnChart(positions, trades);
+  showTradesOnChart();
+}
+
+let priceTurn = 0;
+// Mengembalikan error jika gagal. Jawaban yang sudah kedaluwarsa (pilihan berganti) diabaikan.
+async function loadPrice() {
+  const turn = ++priceTurn;
+  const pair = selectedPair();
+  try {
+    const data = await call(pair ? `/api/candles?pair=${encodeURIComponent(pair)}` : '/api/candles');
+    if (turn === priceTurn) showPrice(data);
+  } catch (e) {
+    if (turn === priceTurn && !(price.pair && price.pair === pair)) priceMessage(reason(e));
+    return e;
   }
 }
+$('show-chart-pair').addEventListener('click', () => {
+  choose($('show-chart-pair').dataset.other);
+  $('price-title').focus();
+});
 
 function resultColors() {
   const [up, down] = [color('up'), color('down')];
@@ -326,9 +432,10 @@ function showTable(trades) {
     const row = element('tr', '');
     const cells = [
       ['Ditutup', dateTime(utc(t.close_date)), ''],
+      ['Pasar', t.pair, ''],
       ['Hasil (USDT)', signed(t.profit_after_tax), `num result ${tone(t.profit_after_tax)}`],
       ['Alasan', REASONS[t.exit_reason] || t.exit_reason || 'tidak tercatat', ''],
-      ['Beli', number(t.open_rate), 'num'], ['Jual', number(t.close_rate), 'num'],
+      ['Beli', rate(t.open_rate), 'num'], ['Jual', rate(t.close_rate), 'num'],
     ];
     row.setAttribute('role', 'row');
     row.append(...cells.map(([label, text, className]) => {
@@ -348,14 +455,7 @@ $('more').addEventListener('click', () => { showAll = !showAll; showTable(shownT
 let lastGood = null;
 
 async function refresh() {
-  const [status, trades, candles] = await Promise.allSettled(
-    ['/api/status', '/api/trades', '/api/candles'].map(path => call(path)));
-  const failed = [status, trades, candles].find(r => r.status === 'rejected');
-  $('offline').hidden = !failed;
-  if (failed) {
-    const old = lastGood ? ` Angka di bawah terakhir diperbarui ${dateTime(lastGood)}.` : '';
-    setText('offline', reason(failed.reason) + old);
-  } else lastGood = new Date();
+  const [status, trades] = await Promise.allSettled(['/api/status', '/api/trades'].map(path => call(path)));
 
   if (status.status === 'fulfilled') showStatus(status.value);
   else {
@@ -372,16 +472,20 @@ async function refresh() {
     setText('headline', 'Keadaan bot sekarang tidak diketahui');
     setText('detail', 'Dashboard kehilangan sambungan. Halaman ini mencoba lagi tiap 10 detik.');
   }
-  if (!current) return;
   const closed = trades.status === 'fulfilled' ? trades.value : null;
-  if (candles.status === 'fulfilled') price.labels = candles.value.lines ?? price.labels;
-  if (candles.status === 'fulfilled') showPrice(candles.value.candles, current.positions, closed ?? shownTrades);
-  else if (!price.chart) setText('price-empty', reason(candles.reason));
-  if (closed) { showResults(closed, current.realized); showTable(closed); }
-  else if (!shownTrades.length) {
+  if (current && closed) { showResults(closed, current.realized); showTable(closed); }
+  else if (current && !shownTrades.length) {
     setText('pnl-empty', reason(trades.reason));
     setText('trades-empty', reason(trades.reason));
   }
+  // Setelah trade, karena penanda di grafik dibuat dari daftar trade itu.
+  const priceError = current ? await loadPrice() : undefined;
+  const failed = status.reason ?? trades.reason ?? priceError;
+  $('offline').hidden = !failed;
+  if (failed) {
+    const old = lastGood ? ` Angka di bawah terakhir diperbarui ${dateTime(lastGood)}.` : '';
+    setText('offline', reason(failed) + old);
+  } else lastGood = new Date();
 }
 
 let busy = false;
@@ -401,10 +505,10 @@ const isDark = () => (document.documentElement.dataset.theme ?? (systemDark.matc
 function applyTheme() {
   setText('theme', isDark() ? 'Tema terang' : 'Tema gelap');
   if (price.chart) {
-    price.chart.applyOptions(chartOptions());
+    price.chart.applyOptions(chartOptions(price.digits));
     priceColors();
     price.signature = '';
-    showTradesOnChart(current.positions, shownTrades);
+    showTradesOnChart();
   }
   if (result.chart) { result.chart.applyOptions(chartOptions()); resultColors(); }
 }

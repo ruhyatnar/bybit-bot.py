@@ -9,7 +9,7 @@ import json
 import math
 import sqlite3
 import time
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -25,6 +25,7 @@ from bot_core.config import BotConfig, ConfigError, Mode, load_config
 from bot_core.costs import buy_cost, sell_proceeds
 from bot_core.env import config_path, one_var, project_root
 from bot_core.journal import ClosedTrade, OpenTrade, read_closed_trades, read_open_trades
+from bot_core.pairs import require_pair
 from bot_core.risk import LossUsage, daily_loss_usage, total_loss_usage
 from bot_core.state import (
     BotState,
@@ -61,9 +62,22 @@ class Position(BaseModel):
     """Hasil jika terjual tepat di harga stop, setelah biaya dan pajak."""
 
 
+class PairTotal(BaseModel):
+    pair: str
+    open: bool
+    trades: int
+    """Trade selesai saja; `wins` dan `pnl` juga."""
+    wins: int
+    pnl: float
+    """Setelah biaya dan pajak."""
+
+
 class Status(BaseModel):
     mode: str
     symbol: str
+    pair: str
+    """Pair di config. Di pair_mode trending bot bisa memegang pair lain."""
+    pair_mode: str
     timeframe: str
     live_trading: bool
     started: bool
@@ -77,6 +91,7 @@ class Status(BaseModel):
     pnl_after_tax: float
     realized: float
     positions: list[Position]
+    pairs: list[PairTotal]
     daily_loss: LossUsage
     total_loss: LossUsage
 
@@ -102,6 +117,25 @@ def _position(t: OpenTrade, cfg: BotConfig) -> Position:
         stop_loss=t.stop_loss,
         result_at_stop=result,
     )
+
+
+def _pair_totals(closed: Sequence[ClosedTrade], opened: Sequence[OpenTrade]) -> list[PairTotal]:
+    """Posisi terbuka dulu, lalu dari trade selesai terbaru (`closed` sudah terurut begitu)."""
+    held = {t.pair for t in opened}
+    names = dict.fromkeys([t.pair for t in opened] + [t.pair for t in closed])
+    results: dict[str, list[float]] = {name: [] for name in names}
+    for t in closed:
+        results[t.pair].append(t.profit_after_tax)
+    return [
+        PairTotal(
+            pair=name,
+            open=name in held,
+            trades=len(profits),
+            wins=sum(p > 0 for p in profits),
+            pnl=sum(profits),
+        )
+        for name, profits in results.items()
+    ]
 
 
 def create_app(root: Path, cfg: BotConfig, mode: Mode, password: str) -> FastAPI:
@@ -192,9 +226,13 @@ def create_app(root: Path, cfg: BotConfig, mode: Mode, password: str) -> FastAPI
             raise HTTPException(500, str(e)) from e
         known = state or BotState()
         killed = kill_path(root).exists() or known.killed
+        closed = read_closed_trades(db_path(root, mode), tax)
+        opened = read_open_trades(db_path(root, mode))
         return Status(
             mode=mode,
             symbol=cfg.symbol,
+            pair=cfg.pair,
+            pair_mode=cfg.pair_mode,
             timeframe=cfg.timeframe,
             live_trading=mode is Mode.LIVE,
             started=state is not None,
@@ -205,8 +243,9 @@ def create_app(root: Path, cfg: BotConfig, mode: Mode, password: str) -> FastAPI
             capital_usdt=cfg.capital_usdt,
             sell_tax_rate=cfg.risk.sell_tax_rate,
             pnl_after_tax=known.pnl,
-            realized=sum(t.profit_after_tax for t in read_closed_trades(db_path(root, mode), tax)),
-            positions=[_position(t, cfg) for t in read_open_trades(db_path(root, mode))],
+            realized=sum(t.profit_after_tax for t in closed),
+            positions=[_position(t, cfg) for t in opened],
+            pairs=_pair_totals(closed, opened),
             daily_loss=daily_loss_usage(cfg, known, datetime.now(UTC).date()),
             total_loss=total_loss_usage(cfg, known),
         )
@@ -216,15 +255,30 @@ def create_app(root: Path, cfg: BotConfig, mode: Mode, password: str) -> FastAPI
         return read_closed_trades(db_path(root, mode), tax)[:TRADES_SHOWN]
 
     @api.get("/candles")
-    def candles() -> dict[str, list[Any]]:
-        """Lilin strategi: [detik UTC, open, high, low, close, garis 1, garis 2] dan label garis."""
+    def candles(pair: str | None = None) -> dict[str, Any]:
+        """Lilin strategi: [detik UTC, open, high, low, close, garis 1, garis 2] dan label garis.
+
+        Bot hanya menulis grafik satu pair. Jika yang diminta pair lain, lilinnya kosong dan
+        `chart_pair` menyebut pair yang ada, supaya lilin tidak pernah diberi nama yang salah.
+        `pair` hanya dibandingkan dengan isi file, tidak pernah menjadi path.
+        """
+        if pair is not None:
+            try:
+                require_pair(pair)
+            except ValueError as e:
+                raise HTTPException(400, "Nama pair tidak sah.") from e
         try:
             raw = json.loads(chart_path(root, mode).read_text(encoding="utf-8"))
-            return {key: raw[key] for key in ("candles", "lines") if key in raw or key == "candles"}
+            # File dari versi lama tidak menyebut pair; versi itu hanya menulis pair di config.
+            chart_pair = require_pair(raw.get("pair", cfg.pair))
+            data = {key: raw[key] for key in ("candles", "lines") if key in raw or key == "candles"}
         except FileNotFoundError:
-            return {"candles": []}
-        except (ValueError, KeyError, TypeError) as e:
+            return {"candles": []} if pair is None else {"pair": pair, "candles": []}
+        except (ValueError, KeyError, TypeError, AttributeError) as e:
             raise HTTPException(500, "Data grafik rusak; bot menulis ulang di lilin baru.") from e
+        if pair is not None and pair != chart_pair:
+            return {"pair": pair, "candles": [], "chart_pair": chart_pair}
+        return {"pair": chart_pair, **data}
 
     @api.post("/kill")
     def kill(body: KillRequest) -> dict[str, bool]:

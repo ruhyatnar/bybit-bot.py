@@ -43,3 +43,27 @@ sendiri, backtest, dan laporan (`docs/FASE1.md`). Itu tidak mengubah kesimpulan 
   Ide baru dinilai dengan data setelah tanggal itu, misalnya lewat demo.
 - Sebagian periode uji akhir putaran 2 sudah terlihat di putaran 1, jadi uji itu tidak sepenuhnya buta.
 - Biaya bolak-balik 1,2% membuat strategi yang sering trading sulit bertahan.
+
+## Jurnal sinyal (`data/signals.<mode>.jsonl`)
+
+Di demo, dry-run, dan live, setiap keputusan pengaman risiko atas percobaan entry ditulis satu baris JSON, baik
+diterima maupun ditolak. Backtest tidak menulis apa pun. Kolomnya:
+
+| Kolom | Isi |
+| --- | --- |
+| `ts_ms` | waktu keputusan (UTC, milidetik) |
+| `pair`, `timeframe`, `mode` | pasar, ukuran lilin, mode bot |
+| `candle_open_ms` | waktu buka lilin tutup yang dipakai keputusan |
+| `allowed`, `reason` | diterima pengaman atau tidak; alasan penolakan (kosong jika diterima) |
+| `stake_usdt`, `rate`, `stop` | nilai order (0 jika ditolak), harga saat keputusan, stop |
+| `features` | nilai `bot_core.features.FEATURES` pada lilin itu; `null` jika tidak bisa dihitung |
+
+Cara membacanya:
+
+- Ini kumpulan data baru, mulai dari baris pertama yang ditulis bot di demo. Data sampai 28 Des 2026 sudah terpakai.
+- Belum ada hasil (untung atau rugi) yang digabungkan ke baris mana pun.
+- `allowed` bukan berarti order terisi; cocokkan dengan `data/trades.<mode>.sqlite` untuk itu.
+- Freqtrade mencoba lagi tiap beberapa detik, jadi keputusan yang sama untuk pair dan lilin yang sama ditulis sekali
+  (bisa terulang setelah restart).
+- Sinyal yang tidak pernah sampai ke pengaman tidak tercatat, misalnya saat posisi sudah penuh atau pair terkunci.
+  Error di kode pengaman hanya masuk log.

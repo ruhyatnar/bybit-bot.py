@@ -15,10 +15,14 @@ from typing import Any
 from bot_core.config import (
     RESEARCH_STRATEGIES,
     TIMEFRAME_SECONDS,
+    TREND_TIMEFRAME,
+    TRENDING_STRATEGIES,
     BotConfig,
     ConfigError,
     Mode,
+    PairMode,
 )
+from bot_core.pairs import pair_blacklist, pair_whitelist, pairlists
 from bot_core.risk import RiskGuard
 from bot_core.state import BotState, load_state
 
@@ -46,8 +50,19 @@ def assert_run_allowed(
         raise ConfigError("ditolak: bursa harus bybit")
     if ft.get("trading_mode", "spot") != "spot":
         raise ConfigError("ditolak: bot ini hanya untuk spot")
-    if exchange.get("pair_whitelist") != [cfg.pair]:
-        raise ConfigError(f"ditolak: pasar harus persis [{cfg.pair}]")
+    expected = pair_whitelist(cfg)
+    if exchange.get("pair_whitelist", []) != expected:
+        raise ConfigError(f"ditolak: pasar harus persis [{', '.join(expected)}]")
+    # Live selalu StaticPairList: effective_mode sudah menolak trending di luar demo.
+    if ft.get("pairlists") != pairlists(cfg.pair_mode):
+        raise ConfigError("ditolak: pairlists tidak sama dengan yang dibuat dari config/bot.toml")
+    if cfg.pair_mode is PairMode.TRENDING:
+        if exchange.get("pair_blacklist") != pair_blacklist(cfg.pair_mode):
+            raise ConfigError("ditolak: pair_blacklist untuk mode trending diubah")
+        if strategy not in TRENDING_STRATEGIES:
+            raise ConfigError(f"ditolak: {strategy} tidak boleh memakai pair_mode trending")
+    if strategy == "TrendSpot" and ft.get("timeframe") != TREND_TIMEFRAME:
+        raise ConfigError(f"ditolak: TrendSpot hanya berjalan di timeframe {TREND_TIMEFRAME}")
     if ft.get("max_open_trades") != cfg.risk.max_open_positions:
         raise ConfigError("ditolak: max_open_trades tidak sama dengan max_open_positions")
     if ft.get("position_adjustment_enable") or ft.get("force_entry_enable"):
@@ -55,19 +70,20 @@ def assert_run_allowed(
 
 
 def pnl_after_tax(
-    trades: Iterable[Any], price: Callable[[], float], sell_tax: float, tax_in_fee: bool
+    trades: Iterable[Any], price: Callable[[str], float], sell_tax: float, tax_in_fee: bool
 ) -> float:
     """Laba/rugi semua trade setelah biaya dan pajak penjualan, dalam USDT.
 
     Di dry-run dan backtest pajak sudah masuk ke biaya (`tax_in_fee`). Di demo dan live bursa tidak
-    memotong pajak, jadi dikurangkan di sini. Posisi terbuka dihitung seolah dijual sekarang.
+    memotong pajak, jadi dikurangkan di sini. Posisi terbuka dihitung seolah dijual sekarang,
+    di harga pasar `price(pair)` milik trade itu sendiri.
     """
     tax = 0.0 if tax_in_fee else sell_tax
     total = 0.0
     for t in trades:
         if t.is_open:
             if t.amount and t.open_rate:
-                now = price()
+                now = price(t.pair)
                 total += t.calc_profit(now) - t.amount * now * tax
         else:
             total += (t.close_profit_abs or 0.0) - t.amount * (t.close_rate or 0.0) * tax
@@ -92,6 +108,8 @@ class TradingGuard:
         self.risk.killed = self.state.killed
         self.ready = False
         """True hanya jika tick() terakhir berhasil."""
+        self.reason = ""
+        """Alasan stake() terakhir menolak; kosong jika diterima. Hanya untuk catatan."""
         self.max_age_s = 2 * TIMEFRAME_SECONDS[cfg.timeframe]
 
     @property
@@ -128,12 +146,17 @@ class TradingGuard:
         candle_open: datetime,
         min_stake: float | None,
         max_stake: float,
+        open_positions: int = 0,
     ) -> float:
         """Nilai order dalam USDT, atau 0 untuk menolak entry."""
+        self.reason = ""
         if not self.ready:
             return self._reject("pengaman risiko belum siap")
         if self.kill_file and self.kill_file.exists():
             return self._reject("kill switch aktif")
+        # Hitungan dari tick bisa sudah basi (misalnya dua sinyal dalam satu putaran). Yang lebih
+        # besar yang dipakai, jadi argumen ini hanya bisa memperketat.
+        self.risk.open_positions = max(self.risk.open_positions, open_positions)
         equity = self.cfg.capital_usdt + self.state.pnl
         candle_close = candle_open.timestamp() + TIMEFRAME_SECONDS[self.cfg.timeframe]
         age = now.astimezone(UTC).timestamp() - candle_close
@@ -146,7 +169,7 @@ class TradingGuard:
             return self._reject(f"ukuran {value:.2f} di bawah minimum bursa {min_stake:.2f}")
         return value
 
-    @staticmethod
-    def _reject(reason: str) -> float:
+    def _reject(self, reason: str) -> float:
+        self.reason = reason
         logger.info("Entry ditolak: %s", reason)
         return 0.0

@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import replace
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import numpy as np
@@ -15,11 +15,12 @@ import pandas as pd
 import pytest
 from freqtrade.commands import Arguments
 from freqtrade.configuration import Configuration
-from freqtrade.enums import RunMode
+from freqtrade.enums import RunMode, TradingMode
 from freqtrade.exceptions import OperationalException
 from freqtrade.freqtradebot import FreqtradeBot
 from freqtrade.optimize.backtesting import Backtesting
 from freqtrade.persistence import Trade
+from freqtrade.plugins.pairlistmanager import PairListManager
 
 import train_example as lab
 from bot_core import signals
@@ -28,19 +29,23 @@ from bot_core.costs import freqtrade_fee
 from bot_core.features import FEATURES, HORIZON
 from bot_core.journal import read_closed_trades, read_open_trades
 from bot_core.model import ModelInfo, model_path, save_model
-from bot_core.signals import add_breakout_signals, add_random_signals
+from bot_core.signals import add_breakout_signals, add_random_signals, add_trend_signals
 from bot_core.state import chart_path, db_path, kill_path, load_state, state_path
 from bot_engine.ftconfig import build_config
-from fake_bybit import FakeBybit, now_ms
+from fake_bybit import FakeBybit, Market, now_ms
 from helpers import (
     BREAKOUT,
     EXAMPLE,
     RANDOM,
+    TREND,
+    TRENDING,
     candles_ending_in_breakout,
     candles_ending_in_buy_signal,
     candles_flat_with_dip,
+    candles_in_uptrend,
     make_project,
     random_walk,
+    scaled,
 )
 
 CFG = parse_config(EXAMPLE)
@@ -175,6 +180,91 @@ def test_chart_file_failure_does_not_stop_trading(root, monkeypatch):
         assert [o["side"] for o in fake.orders] == ["Buy"]
 
 
+# --- Jurnal sinyal: hanya pengamatan, tidak boleh mengubah keputusan ---
+
+
+def journal(root: Path) -> list[dict]:
+    path = root / "data" / "signals.demo.jsonl"
+    if not path.exists():
+        return []
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+
+
+def stake_now(bot: FreqtradeBot, price: float, pair: str = "BTC/USDT") -> float:
+    return bot.strategy.custom_stake_amount(
+        pair, datetime.now(UTC), price, 100.0, 5.0, 1000.0, 1.0, None, "long"
+    )
+
+
+def test_accepted_entry_is_journalled_with_decision_candle(root):
+    with FakeBybit(candles_ending_in_buy_signal(now_ms())) as fake:
+        bot = start_bot(root, fake)
+        loop(bot, 2)
+        (line,) = journal(root)
+        trade = Trade.get_trades_proxy(is_open=True)[0]
+        assert (line["pair"], line["timeframe"], line["mode"]) == ("BTC/USDT", "1h", "demo")
+        assert line["allowed"] is True and line["reason"] == ""
+        assert line["stake_usdt"] == pytest.approx(trade.stake_amount, rel=0.01)
+        assert line["candle_open_ms"] == fake.candles[-2][0]
+        assert line["stop"] == pytest.approx(min(c[3] for c in fake.candles[:-1][-10:]))
+        assert line["rate"] == pytest.approx(fake.price, rel=0.01)
+        assert list(line["features"]) == FEATURES
+        closes = [c[4] for c in fake.candles[:-1]]
+        assert line["features"]["ret_1"] == pytest.approx(closes[-1] / closes[-2] - 1)
+
+
+@pytest.mark.parametrize("why", ["kill switch aktif", "batas rugi harian tercapai"])
+def test_rejected_entry_is_journalled_once_per_candle(root, why):
+    """Freqtrade mencoba lagi tiap putaran; keputusan yang sama tidak ditulis berulang."""
+    with FakeBybit(candles_ending_in_buy_signal(now_ms())) as fake:
+        bot = start_bot(root, fake)
+        if why == "kill switch aktif":
+            kill_path(root).write_text("x")
+        else:
+            bot.strategy.guard.risk.day = datetime.now(UTC).date()
+            bot.strategy.guard.risk.day_start_equity = 1100.0
+        loop(bot, 4)
+        assert fake.orders == []
+        (line,) = journal(root)
+        assert (line["allowed"], line["reason"], line["stake_usdt"]) == (False, why, 0.0)
+
+
+@pytest.mark.parametrize("broken", ["signal_record", "append", "add_features"])
+def test_journal_failure_changes_neither_stake_nor_order(root, monkeypatch, broken):
+    with FakeBybit(candles_ending_in_buy_signal(now_ms())) as fake:
+        bot = start_bot(root, fake)
+        loop(bot, 2)
+        Trade.get_trades_proxy(is_open=True)[0].is_open = False  # beri ruang satu posisi lagi
+        Trade.commit()
+        bot.strategy.guard.tick(datetime.now(UTC), 0.0, 0)
+        expected = stake_now(bot, fake.price)
+        assert expected > 0
+
+        def boom(*args, **kwargs):
+            raise RuntimeError("jurnal rusak")
+
+        monkeypatch.setattr(f"bot_engine.strategy.{broken}", boom)
+        bot.strategy._journaled.clear()
+        assert stake_now(bot, fake.price) == expected
+
+
+def test_journal_failure_does_not_block_the_order(root):
+    (root / "data" / "signals.demo.jsonl").mkdir()  # tidak bisa ditulis
+    with FakeBybit(candles_ending_in_buy_signal(now_ms())) as fake:
+        bot = start_bot(root, fake)
+        loop(bot, 2)
+        assert [o["side"] for o in fake.orders] == ["Buy"]
+
+
+def test_nothing_is_journalled_for_pairs_that_were_never_evaluated(root):
+    with FakeBybit(candles_in_uptrend(now_ms())) as fake:  # tidak ada sinyal
+        bot = start_bot(root, fake)
+        loop(bot, 2)
+        assert stake_now(bot, fake.price, "../../x") == 0
+        assert stake_now(bot, fake.price, "ETH/USDT") == 0  # tidak ada lilinnya
+        assert journal(root) == []
+
+
 @pytest.mark.parametrize("flag", [None, "true"])
 def test_freqtrade_direct_live_is_refused(root, monkeypatch, flag):
     """Menjalankan Freqtrade langsung dengan konfigurasi live tetap ditolak oleh strategi."""
@@ -249,6 +339,7 @@ def test_backtest_counts_fee_and_sell_tax(root):
     expected = trades["close_rate"] * 0.989 / (trades["open_rate"] * 1.001) - 1
     assert trades["profit_ratio"].to_numpy() == pytest.approx(expected.to_numpy(), abs=1e-6)
     assert (trades["stake_amount"] <= 950).all()
+    assert not list((root / "data").glob("signals.*"))  # backtest tidak mengisi jurnal
 
 
 # --- Strategi sendiri: penembusan 4 jam ---
@@ -401,3 +492,243 @@ def test_random_backtest_trades_the_signals_from_bot_core(root):
     by_signal = trades[trades["exit_reason"] == "exit_signal"]
     assert len(by_signal) > 0
     assert all(expected.loc[t - step, "cross_down"] for t in by_signal["close_date"])
+
+
+# --- Banyak pasar: harga selalu dari pair milik trade ---
+
+
+def flat_market(price: float, **change) -> Market:
+    """Pasar datar 500 lilin 1 jam di harga `price`."""
+    start = now_ms() // 3_600_000 * 3_600_000 - 499 * 3_600_000
+    rows = [(start + i * 3_600_000, price, price, price, price, 3.0) for i in range(500)]
+    return Market(rows, **change)
+
+
+def open_trade(pair: str, open_rate: float, amount: float) -> Trade:
+    trade = Trade(
+        pair=pair,
+        exchange="bybit",
+        open_rate=open_rate,
+        amount=amount,
+        stake_amount=open_rate * amount,
+        fee_open=0.001,
+        fee_close=0.001,
+        is_open=True,
+        is_short=False,
+        leverage=1.0,
+        trading_mode=TradingMode.SPOT,
+        open_date=datetime.now(UTC),
+    )
+    Trade.session.add(trade)
+    Trade.commit()
+    return trade
+
+
+def test_open_position_is_valued_at_the_price_of_its_own_pair(root):
+    others = {"ETHUSDT": flat_market(3000.0)}
+    with FakeBybit(candles_ending_in_buy_signal(now_ms()), others=others) as fake:
+        bot = start_bot(root, fake)
+        trade = open_trade("ETH/USDT", 3000.0, 0.1)
+        bot.strategy.bot_loop_start(datetime.now(UTC))
+        expected = trade.calc_profit(3000.0) - 0.1 * 3000.0 * 0.01
+        assert bot.strategy.guard.state.pnl == pytest.approx(expected)
+
+
+def test_rate_from_custom_exit_applies_only_to_that_trades_pair(root):
+    others = {"ETHUSDT": flat_market(3000.0)}
+    with FakeBybit(candles_ending_in_buy_signal(now_ms()), others=others) as fake:
+        bot = start_bot(root, fake)
+        eth = open_trade("ETH/USDT", 3000.0, 0.1)
+        btc = open_trade("BTC/USDT", fake.price, 0.001)
+        bot.strategy.custom_exit("ETH/USDT", eth, datetime.now(UTC), 2900.0, 0.0)
+        expected = eth.calc_profit(2900.0) - 0.1 * 2900.0 * 0.01
+        expected += btc.calc_profit(fake.price) - 0.001 * fake.price * 0.01
+        assert bot.strategy.guard.state.pnl == pytest.approx(expected)
+
+
+def test_entry_is_refused_when_a_position_is_already_open(root):
+    """Dua sinyal dalam satu putaran: hitungan posisi dari tick sudah basi, jadi dihitung ulang."""
+    with FakeBybit(candles_ending_in_buy_signal(now_ms())) as fake:
+        bot = start_bot(root, fake)
+        loop(bot)
+        Trade.get_trades_proxy(is_open=True)[0].is_open = False
+        Trade.commit()
+        bot.strategy.bot_loop_start(datetime.now(UTC))
+
+        def stake() -> float:
+            return bot.strategy.custom_stake_amount(
+                "BTC/USDT", datetime.now(UTC), fake.price, 10.0, 5.0, 1000.0, 1.0, None, "long"
+            )
+
+        assert stake() > 0
+        open_trade("ETH/USDT", 3000.0, 0.1)  # posisi muncul sesudah tick
+        assert stake() == 0
+
+
+# --- TrendSpot: beli selama tren naik ---
+
+
+def use_config(root: Path, text: str):
+    (root / "config" / "bot.toml").write_text(text, encoding="utf-8")
+    return parse_config(text)
+
+
+def start_trend_bot(root: Path, fake: FakeBybit, cfg) -> FreqtradeBot:
+    bot = start_bot(root, fake, cfg)
+    bot.strategy.ignore_buying_expired_candle_after = 0  # tes berjalan di menit berapa pun
+    return bot
+
+
+def test_trend_buys_an_uptrend_that_crossed_long_ago(root):
+    candles = candles_in_uptrend(now_ms())
+    with FakeBybit(candles) as fake:
+        loop(start_bot(root, fake), 2)
+        assert fake.orders == []  # EmaCrossSpot menunggu perpotongan baru
+    cfg = use_config(root, TREND)
+    with FakeBybit(candles) as fake:
+        bot = start_bot(root, fake, cfg)
+        assert bot.strategy.ignore_buying_expired_candle_after == 900
+        assert bot.strategy.timeframe == "1h"
+        bot.strategy.ignore_buying_expired_candle_after = 0
+        loop(bot, 2)
+        assert [o["side"] for o in fake.orders] == ["Buy"]
+        trade = Trade.get_trades_proxy(is_open=True)[0]
+        stop = min(c[3] for c in candles[:-1][-10:])
+        per_unit = fake.price - stop + fake.price * (0.002 + 0.01)
+        assert trade.amount * per_unit == pytest.approx(5.0, rel=0.01)
+        assert trade.stop_loss == pytest.approx(stop, rel=1e-3)
+        chart = json.loads(chart_path(root, "demo").read_text())
+        assert (chart["pair"], chart["lines"]) == ("BTC/USDT", ["EMA cepat", "EMA lambat"])
+
+
+def test_trend_skips_a_signal_older_than_15_minutes(root):
+    cfg = use_config(root, TREND)
+    with FakeBybit(candles_in_uptrend(now_ms())) as fake:
+        strategy = start_bot(root, fake, cfg).strategy
+        opened = pd.Timestamp("2026-01-01T00:00Z").to_pydatetime()
+        closed = opened + timedelta(hours=1)
+        for late, expired in ((600, False), (1200, True)):
+            now = closed + timedelta(seconds=late)
+            assert strategy.ignore_expired_candle(opened, now, 3_600, True) is expired
+
+
+def test_trend_backtest_trades_the_signals_from_bot_core(root):
+    cfg = use_config(root, TREND)
+    df = random_walk(4000)
+    data = df.rename(columns={"ts": "date"}).assign(
+        date=pd.to_datetime(df["ts"], unit="ms", utc=True).astype("datetime64[ms, UTC]")
+    )
+    folder = root / "user_data" / "data" / "bybit"
+    folder.mkdir(parents=True)
+    data.to_feather(folder / "BTC_USDT-1h.feather")
+    with FakeBybit(list(df.itertuples(index=False, name=None))) as fake:
+        config = ft_config(root, fake, Mode.DRYRUN, RunMode.BACKTEST, cfg, export="none")
+        backtest = Backtesting(config)
+        backtest.start()
+        trades = backtest.all_bt_content["TrendSpot"]["results"]
+    expected = add_trend_signals(df, cfg.strategy)
+    expected.index = data["date"]
+    step = pd.Timedelta(hours=1)
+    assert len(trades) > 3
+    assert all(expected.loc[t - step, "cross_up"] for t in trades["open_date"])
+    by_signal = trades[trades["exit_reason"] == "exit_signal"]
+    assert len(by_signal) > 0
+    assert all(expected.loc[t - step, "cross_down"] for t in by_signal["close_date"])
+
+
+def test_entry_is_refused_for_a_pair_name_that_could_escape_a_path(root, monkeypatch):
+    with FakeBybit(candles_ending_in_buy_signal(now_ms())) as fake:
+        bot = start_bot(root, fake)
+        loop(bot)
+        Trade.get_trades_proxy(is_open=True)[0].is_open = False
+        Trade.commit()
+        bot.strategy.bot_loop_start(datetime.now(UTC))
+        good = bot.strategy.dp.get_analyzed_dataframe("BTC/USDT", "1h")
+        monkeypatch.setattr(bot.strategy.dp, "get_analyzed_dataframe", lambda *a: good)
+
+        def stake(pair: str) -> float:
+            return bot.strategy.custom_stake_amount(
+                pair, datetime.now(UTC), fake.price, 10.0, 5.0, 1000.0, 1.0, None, "long"
+            )
+
+        assert stake("BTC/USDT") > 0
+        assert stake("../x/USDT") == 0
+
+
+# --- Pair trending: banyak pasar, tetap satu posisi ---
+
+
+def trending_exchange() -> FakeBybit:
+    """BTC (+3%) dan ETH (+5%) sama-sama memberi sinyal; yang lain harus tersaring."""
+    now = now_ms()
+    btc = candles_ending_in_buy_signal(now)
+    other = scaled(btc, 1 / 20)
+    rejected = {
+        "USDCUSDT": {},  # stablecoin
+        "BTC3LUSDT": {},  # token leverage
+        "AAPLXUSDT": {"symbol_type": "xstocks"},  # saham bertoken
+        "NEWUSDT": {"days": 10},
+        "WIDEUSDT": {"spread": 0.01},
+        "DOWNERUSDT": {"change": -0.02},
+        "PUMPUSDT": {"change": 0.40},
+        "THINUSDT": {"turnover": 5e6},
+    }
+    others = {name: Market(other, **{"change": 0.10} | kw) for name, kw in rejected.items()}
+    others["ETHUSDT"] = Market(other, change=0.05)
+    return FakeBybit(btc, others=others)
+
+
+def test_trending_two_signals_make_one_order_for_the_top_gainer(root):
+    cfg = use_config(root, TRENDING)
+    with trending_exchange() as fake:
+        bot = start_trend_bot(root, fake, cfg)
+        assert bot.pairlists.whitelist == ["ETH/USDT", "BTC/USDT"]
+        loop(bot)
+        for pair in ("ETH/USDT", "BTC/USDT"):
+            df, _ = bot.dataprovider.get_analyzed_dataframe(pair, "1h")
+            assert df["enter_long"].iloc[-1] == 1
+        loop(bot, 2)
+        assert [(o["side"], o["symbol"]) for o in fake.orders] == [("Buy", "ETHUSDT")]
+
+        eth = fake.markets["ETHUSDT"]
+        trade = Trade.get_trades_proxy(is_open=True)[0]
+        stop = min(c[3] for c in eth.candles[:-1][-10:])
+        per_unit = eth.price - stop + eth.price * (0.002 + 0.01)
+        assert trade.amount * per_unit == pytest.approx(5.0, rel=0.01)
+        assert trade.stop_loss == pytest.approx(stop, rel=1e-3)
+
+        state = load_state(state_path(root, "demo"))
+        expected = trade.calc_profit(eth.price) - trade.amount * eth.price * 0.01
+        assert state.pnl == pytest.approx(expected) and not state.killed
+        chart = json.loads(chart_path(root, "demo").read_text())
+        assert chart["pair"] == "ETH/USDT"
+        assert chart["candles"][-1][4] == eth.candles[-2][4]
+        assert fake.unknown == []
+
+
+def test_held_pair_that_left_the_trending_list_still_gets_its_exit(root):
+    cfg = use_config(root, TRENDING)
+    with trending_exchange() as fake:
+        bot = start_trend_bot(root, fake, cfg)
+        loop(bot, 2)
+        assert [o["symbol"] for o in fake.orders] == ["ETHUSDT"]
+
+        eth = fake.markets["ETHUSDT"]
+        eth.change = fake.markets["BTCUSDT"].change = -0.02
+        PairListManager._get_cached_tickers.cache.clear()
+        bot.pairlists._pairlist_handlers[0]._pair_cache.clear()
+        loop(bot, 2)
+        assert bot.active_pair_whitelist == ["ETH/USDT"]  # hanya karena posisinya masih ada
+        assert len(fake.orders) == 1
+
+        # Lilin tutup terakhir jatuh ke bawah EMA lambat: sinyal keluar, bukan stop.
+        t, o, h, _, _, v = eth.candles[-2]
+        low = min(c[3] for c in eth.candles) * 0.99
+        eth.candles[-2] = (t, o, h, low, low, v)
+        again = start_trend_bot(root, fake, cfg)
+        loop(again, 2)
+        assert [(o["side"], o["symbol"]) for o in fake.orders] == [
+            ("Buy", "ETHUSDT"),
+            ("Sell", "ETHUSDT"),
+        ]
+        assert Trade.get_trades_proxy(is_open=False)[0].exit_reason == "exit_signal"

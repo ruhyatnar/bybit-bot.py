@@ -5,6 +5,7 @@ callback di sini gagal tertutup.
 """
 
 import logging
+import re
 from datetime import UTC, datetime
 from typing import Any
 
@@ -16,8 +17,11 @@ from pandas import DataFrame
 
 from bot_core.config import TIMEFRAME_SECONDS
 from bot_core.env import load_project
+from bot_core.features import add_features
+from bot_core.pairs import require_pair
+from bot_core.signal_journal import append, signal_record
 from bot_core.signals import add_signals
-from bot_core.state import chart_path, kill_path, state_path, write_json
+from bot_core.state import chart_path, kill_path, signals_path, state_path, write_json
 
 from .guard import TradingGuard, assert_run_allowed, pnl_after_tax
 
@@ -59,11 +63,15 @@ class GuardedSpotStrategy(IStrategy):
         except Exception as e:
             raise OperationalException(str(e)) from e
         self._chart_file = chart_path(root, self.bot_cfg.mode)
+        self._signal_file = signals_path(root, self.bot_cfg.mode)
+        self._journaled: dict[str, tuple[Any, ...]] = {}
         self.tax_in_fee = bool(config.get("dry_run", True))
         self.trading = trading
         self.startup_candle_count = self.warmup_candles()
         self._stops: dict[int, float] = {}
         self._kill_sent = False
+        self._charts: dict[str, dict[str, Any]] = {}
+        self._chart_written: dict[str, Any] | None = None
 
     def add_signal_columns(self, dataframe: DataFrame) -> DataFrame:
         """Kolom cross_up, cross_down, stop_low, dan kolom garis grafik."""
@@ -75,11 +83,11 @@ class GuardedSpotStrategy(IStrategy):
     def populate_indicators(self, dataframe: DataFrame, metadata: dict[str, Any]) -> DataFrame:
         dataframe = self.add_signal_columns(dataframe)
         if self.trading:
-            self._publish_chart(dataframe)
+            self._publish_chart(metadata["pair"], dataframe)
         return dataframe
 
-    def _publish_chart(self, df: DataFrame) -> None:
-        """Tulis lilin strategi untuk dashboard. Gagal menulis tidak mengubah trading."""
+    def _publish_chart(self, pair: str, df: DataFrame) -> None:
+        """Simpan lilin per pair untuk dashboard. Gagal di sini tidak mengubah trading."""
         try:
             lines = [column for column, _ in self.chart_lines]
             columns = ["open", "high", "low", "close", *lines]
@@ -88,25 +96,45 @@ class GuardedSpotStrategy(IStrategy):
             rows = last[columns].astype(float).to_numpy().tolist()
             candles = [[t, *row] for t, row in zip(times, rows, strict=True)]
             labels = [label for _, label in self.chart_lines]
-            write_json(self._chart_file, {"candles": candles, "lines": labels})
+            self._charts[pair] = {"pair": pair, "candles": candles, "lines": labels}
+            self._write_chart()
+        except Exception:
+            logger.exception("Data grafik untuk dashboard gagal dibuat")
+
+    def _write_chart(self) -> None:
+        """Satu grafik saja: pair yang posisinya terbuka, lalu pair di config, lalu urutan daftar.
+
+        Dipanggil juga tiap putaran, karena pair yang baru dibeli tidak dianalisis ulang sampai
+        lilin berikutnya.
+        """
+        try:
+            held = [t.pair for t in Trade.get_trades_proxy(is_open=True)]
+            listed = sorted(self.dp.current_whitelist(), key=lambda p: p != self.bot_cfg.pair)
+            pair = next((p for p in [*held, *listed] if p in self._charts), None)
+            if pair is None or self._charts[pair] is self._chart_written:
+                return
+            write_json(self._chart_file, self._charts[pair])
+            self._chart_written = self._charts[pair]
         except Exception:
             logger.exception("Data grafik untuk dashboard gagal ditulis")
 
     # --- Risiko ---
 
-    def _price(self) -> float:
+    def _price(self, pair: str) -> float:
         if self.trading:
-            last = self.dp.ticker(self.bot_cfg.pair).get("last")
+            last = self.dp.ticker(pair).get("last")
             if last:
                 return float(last)
-        df, _ = self.dp.get_analyzed_dataframe(self.bot_cfg.pair, self.timeframe)
+        df, _ = self.dp.get_analyzed_dataframe(pair, self.timeframe)
         return float(df["close"].iloc[-1])
 
-    def _tick(self, now: datetime, price: float | None = None) -> None:
+    def _tick(self, now: datetime, rates: dict[str, float] | None = None) -> None:
+        """`rates` = harga yang sudah diketahui, hanya berlaku untuk pair yang disebut."""
+        known = rates or {}
         trades = Trade.get_trades_proxy()
         pnl = pnl_after_tax(
             trades,
-            self._price if price is None else lambda: price,
+            lambda pair: known[pair] if pair in known else self._price(pair),
             self.bot_cfg.risk.sell_tax_rate,
             self.tax_in_fee,
         )
@@ -118,6 +146,8 @@ class GuardedSpotStrategy(IStrategy):
     def bot_loop_start(self, current_time: datetime, **kwargs: Any) -> None:
         self.guard.ready = False  # tick yang gagal = tidak ada entry di putaran ini
         self._tick(current_time)
+        if self.trading:
+            self._write_chart()
 
     def custom_stake_amount(
         self, pair: str, current_time: datetime, current_rate: float, proposed_stake: float,
@@ -125,19 +155,58 @@ class GuardedSpotStrategy(IStrategy):
         side: str, **kwargs: Any,
     ) -> float:  # fmt: skip
         try:
-            df, _ = self.dp.get_analyzed_dataframe(pair, self.timeframe)
+            df, _ = self.dp.get_analyzed_dataframe(require_pair(pair), self.timeframe)
             last = df.iloc[-1]
-            return self.guard.stake(
+            stop = float(last["stop_low"])
+            stake = self.guard.stake(
                 now=current_time,
                 rate=current_rate,
-                stop=float(last["stop_low"]),
+                stop=stop,
                 candle_open=last["date"].to_pydatetime(),
                 min_stake=min_stake,
                 max_stake=max_stake,
+                open_positions=Trade.get_open_trade_count(),
             )
         except Exception:
             logger.exception("Pengaman risiko error; entry dibatalkan")
             return 0.0
+        self._journal_signal(pair, current_time, current_rate, stop, stake, df)
+        return stake
+
+    def _journal_signal(
+        self, pair: str, now: datetime, rate: float, stop: float, stake: float, df: DataFrame
+    ) -> None:
+        """Catat keputusan pengaman. Hanya pengamatan: gagal di sini tidak mengubah apa pun.
+
+        Freqtrade mencoba entry lagi tiap putaran selama sinyalnya masih ada, jadi keputusan yang
+        sama untuk lilin yang sama hanya ditulis sekali. Backtest tidak dicatat.
+        """
+        try:
+            if not self.trading:
+                return
+            candle_open = df.iloc[-1]["date"].to_pydatetime()
+            reason = self.guard.reason
+            # Angka di alasan (ukuran order) berubah mengikuti harga, jadi tidak ikut dibandingkan.
+            key = (candle_open, stake > 0, re.sub(r"[\d.]+", "", reason))
+            if self._journaled.get(pair) == key:
+                return
+            record = signal_record(
+                now=now,
+                pair=pair,
+                timeframe=self.timeframe,
+                mode=self.bot_cfg.mode,
+                allowed=stake > 0,
+                reason=reason,
+                stake_usdt=stake,
+                rate=rate,
+                stop=stop,
+                candle_open=candle_open,
+                candle=add_features(df).iloc[-1].to_dict(),
+            )
+            if append(self._signal_file, record):
+                self._journaled[pair] = key
+        except Exception:
+            logger.exception("Jurnal sinyal gagal; keputusan entry tidak berubah")
 
     def confirm_trade_entry(
         self, pair: str, order_type: str, amount: float, rate: float, time_in_force: str,
@@ -149,7 +218,7 @@ class GuardedSpotStrategy(IStrategy):
         self, pair: str, trade: Trade, current_time: datetime, current_rate: float,
         current_profit: float, **kwargs: Any,
     ) -> str | None:  # fmt: skip
-        self._tick(current_time, current_rate)
+        self._tick(current_time, {pair: current_rate})
         return "kill_switch" if self.guard.killed else self.planned_exit(trade, current_time)
 
     def planned_exit(self, trade: Trade, current_time: datetime) -> str | None:

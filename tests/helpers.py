@@ -109,6 +109,24 @@ def candles_ending_in_breakout(now_ms: int, low: float = 40_000.0) -> list[tuple
 RANDOM = EXAMPLE.replace('strategy_name = "EmaCrossSpot"', 'strategy_name = "RandomSpot"')
 
 
+def candles_in_uptrend(now_ms: int) -> list[tuple]:
+    """Naik terus 500 lilin 1 jam: tren masih berlangsung, perpotongan EMA sudah lama lewat."""
+    first = now_ms // HOUR * HOUR - 499 * HOUR
+    close = [50_000.0 + i * 20 for i in range(500)]
+    return [(first + i * HOUR, c - 20, c + 5, c - 25, c, 3.0) for i, c in enumerate(close)]
+
+
+def scaled(candles: list[tuple], factor: float) -> list[tuple]:
+    """Bentuk grafik yang sama di tingkat harga lain."""
+    return [
+        (t, *(round(x * factor, 1) for x in (o, h, low, c)), v) for t, o, h, low, c, v in candles
+    ]
+
+
+TREND = EXAMPLE.replace('strategy_name = "EmaCrossSpot"', 'strategy_name = "TrendSpot"')
+TRENDING = TREND.replace('pair_mode = "static"', 'pair_mode = "trending"')
+
+
 def candles_flat_with_dip(now_ms: int, low: float = 49_000.0) -> list[tuple]:
     """Datar 500 lilin 1 jam dengan satu jatuhan ke `low` di dalam 10 lilin tutup terakhir.
 

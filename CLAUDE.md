@@ -52,8 +52,9 @@ bahasa Indonesia; jawab dan tulis komentar kode dalam bahasa Indonesia.
 - Live butuh `mode = "live"` DAN `LIVE_TRADING_ENABLED=true`, plus kunci live yang terisi. Strategi memeriksa
   ulang, jadi `freqtrade trade` yang dijalankan langsung juga ditolak.
 - Pajak: di backtest dan dryrun sudah masuk ke opsi `fee` Freqtrade (`costs.freqtrade_fee`). Di demo dan
-  live bursa tidak memotongnya, jadi `pnl_after_tax` yang mengurangkan. Laba/rugi di FreqUI dan Telegram
-  pada mode demo dan live **belum** dipotong pajak; angka setelah pajak ada di `bot status` dan `bot-web`.
+  live bursa tidak memotongnya, jadi `pnl_after_tax` yang mengurangkan. `bot-web` adalah satu-satunya
+  dashboard dan laba/ruginya sudah dipotong pajak; angka yang sama ada di `bot status`. Laba/rugi Telegram
+  pada mode demo dan live **belum** dipotong pajak.
 
 ## Catatan versi (diperiksa 28 Des 2026)
 

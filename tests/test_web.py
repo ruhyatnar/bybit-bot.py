@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import re
 import sqlite3
 import time
+from contextlib import closing
 from datetime import UTC, datetime
 from html.parser import HTMLParser
 
@@ -20,7 +22,7 @@ from bot_core.state import (
 )
 from bot_web import app as web
 from bot_web.auth import LOCK_S, MAX_FAILURES, SESSION_S, Auth
-from helpers import EXAMPLE, add_trades
+from helpers import EXAMPLE, TRENDING, add_trades
 
 CFG = parse_config(EXAMPLE)
 PASSWORD = "kata-sandi-untuk-tes"
@@ -156,14 +158,112 @@ def test_broken_files_become_errors_not_empty_data(client, tmp_path):
 def test_candles_come_from_bot_file(client, tmp_path):
     rows = [[1_700_000_000, 1, 2, 0.5, 1.5, 1.2, 1.1]]
     write_json(chart_path(tmp_path, "demo"), {"candles": rows})
-    assert client.get("/api/candles").json() == {"candles": rows}
+    # File lama tanpa nama pair selalu berisi pair di config.
+    assert client.get("/api/candles").json() == {"pair": "BTC/USDT", "candles": rows}
 
 
 def test_candle_line_labels_follow_the_strategy(client, tmp_path):
     rows = [[1_700_000_000, 1, 2, 0.5, 1.5, 1.8, 0.7]]
     data = {"candles": rows, "lines": ["Batas beli", "Batas jual"]}
     write_json(chart_path(tmp_path, "demo"), data)
-    assert client.get("/api/candles").json() == data
+    assert client.get("/api/candles").json() == {"pair": "BTC/USDT", **data}
+
+
+# --- Banyak pasar ---
+
+ROWS = [[1_700_000_000, 1, 2, 0.5, 1.5, 1.2, 1.1]]
+
+
+def add_pair_trades(db, pair, closed=(), opened=()):
+    """`add_trades` untuk pair selain BTC: baris yang baru ditambahkan diganti nama pairnya."""
+    add_trades(db)
+    with closing(sqlite3.connect(db)) as con:
+        (last,) = con.execute("SELECT coalesce(max(rowid), 0) FROM trades").fetchone()
+    add_trades(db, closed=closed, opened=opened)
+    with closing(sqlite3.connect(db)) as con, con:
+        con.execute("UPDATE trades SET pair = ? WHERE rowid > ?", (pair, last))
+
+
+def test_eth_chart_is_labelled_eth(client, tmp_path):
+    # Konfigurasi menyebut BTCUSDT, tapi lilin di file milik ETH.
+    write_json(chart_path(tmp_path, "demo"), {"pair": "ETH/USDT", "candles": ROWS})
+    assert client.get("/api/candles").json() == {"pair": "ETH/USDT", "candles": ROWS}
+
+
+def test_candles_of_another_pair_are_never_relabelled(client, tmp_path):
+    write_json(chart_path(tmp_path, "demo"), {"pair": "ETH/USDT", "candles": ROWS})
+    assert client.get("/api/candles", params={"pair": "ETH/USDT"}).json()["candles"] == ROWS
+    assert client.get("/api/candles", params={"pair": "SOL/USDT"}).json() == {
+        "pair": "SOL/USDT",
+        "candles": [],
+        "chart_pair": "ETH/USDT",
+    }
+
+
+def test_requested_pair_without_chart_file(client):
+    assert client.get("/api/candles", params={"pair": "SOL/USDT"}).json() == {
+        "pair": "SOL/USDT",
+        "candles": [],
+    }
+
+
+@pytest.mark.parametrize(
+    "pair", ["", "BTCUSDT", "btc/usdt", "BTC/USDC", "../../etc/passwd", "ETH/USDT\n"]
+)
+def test_bad_pair_name_is_rejected(client, tmp_path, pair):
+    write_json(chart_path(tmp_path, "demo"), {"pair": "ETH/USDT", "candles": ROWS})
+    assert client.get("/api/candles", params={"pair": pair}).status_code == 400
+
+
+def test_chart_file_with_bad_pair_is_broken(client, tmp_path):
+    write_json(chart_path(tmp_path, "demo"), {"pair": "<b>ETH</b>", "candles": ROWS})
+    assert client.get("/api/candles").status_code == 500
+
+
+def test_pairs_list_open_position_first_with_totals_per_pair(client, tmp_path):
+    db = db_path(tmp_path, "demo")
+    # SOL: trade terbaru. ETH: posisi terbuka, trade lamanya paling tua.
+    add_pair_trades(
+        db,
+        "ETH/USDT",
+        closed=[("2026-01-01 00:00:00", "2026-01-02 00:00:00", 2, 100, 110, "exit_signal", 20)],
+        opened=[("2026-01-03 00:00:00", 1, 100, 95)],
+    )
+    add_pair_trades(
+        db,
+        "SOL/USDT",
+        closed=[
+            ("2026-01-05 00:00:00", "2026-01-06 00:00:00", 1, 100, 90, "stop_loss", -10),
+            # Laba kotor 0,5 habis dipotong pajak 1,005: bukan kemenangan.
+            ("2026-01-07 00:00:00", "2026-01-08 00:00:00", 1, 100, 100.5, "exit_signal", 0.5),
+        ],
+    )
+    add_pair_trades(
+        db,
+        "BTC/USDT",
+        closed=[("2026-01-03 00:00:00", "2026-01-04 00:00:00", 1, 100, 110, "exit_signal", 10)],
+    )
+    pairs = client.get("/api/status").json()["pairs"]
+    assert pairs == [
+        {"pair": "ETH/USDT", "open": True, "trades": 1, "wins": 1, "pnl": pytest.approx(17.8)},
+        {"pair": "SOL/USDT", "open": False, "trades": 2, "wins": 0, "pnl": pytest.approx(-11.405)},
+        {"pair": "BTC/USDT", "open": False, "trades": 1, "wins": 1, "pnl": pytest.approx(8.9)},
+    ]
+
+
+def test_pair_with_only_an_unfilled_order_is_not_listed(client, tmp_path):
+    add_pair_trades(
+        db_path(tmp_path, "demo"), "ETH/USDT", opened=[("2026-01-03 00:00:00", 0, 100, 0)]
+    )
+    assert client.get("/api/status").json()["pairs"] == []
+
+
+def test_status_tells_which_market_the_bot_watches(client, tmp_path):
+    s = client.get("/api/status").json()
+    assert (s["pair"], s["pair_mode"]) == ("BTC/USDT", "static")
+    trending = TestClient(web.create_app(tmp_path, parse_config(TRENDING), Mode.DEMO, PASSWORD))
+    trending.post("/api/login", json={"password": PASSWORD})
+    assert trending.get("/api/status").json()["pair_mode"] == "trending"
 
 
 # --- Kill switch ---
@@ -211,6 +311,29 @@ def test_screen_reader_hears_state_and_that_kill_is_permanent(client):
 
 def test_chart_range_buttons_wait_for_candles(client):
     assert "hidden" in Tags(client.get("/").text).by_id["ranges"]
+
+
+def test_page_lists_markets_and_can_leave_an_unavailable_chart(client):
+    html = client.get("/").text
+    tags = Tags(html).by_id
+    assert tags["pairs"]["tag"] == "table" and "hidden" in tags["pairs"]
+    assert {"pair-rows", "pairs-empty", "more-pairs"} <= tags.keys()
+    assert "hidden" in tags["show-chart-pair"]
+    assert tags["price-title"]["tabindex"] == "-1"  # tujuan fokus setelah tombol itu hilang
+    trades_head = html.split('id="trades"')[1].split("</thead>")[0]
+    assert ">Pasar<" in trades_head
+
+
+def test_colours_are_only_css_variables(client):
+    css = client.get("/static/app.css").text
+    rules = re.sub(r"--[a-z-]+:[^;}]*;", "", css)
+    assert re.findall(r"#[0-9a-fA-F]{3,8}\b|rgba?\(", rules) == []
+
+
+def test_dashboard_text_mentions_no_other_web_ui():
+    for path in web.STATIC.glob("*.*"):
+        text = path.read_text(encoding="utf-8")
+        assert "frequi" not in text.lower() and "\u2014" not in text, path.name
 
 
 # --- Menjalankan server ---

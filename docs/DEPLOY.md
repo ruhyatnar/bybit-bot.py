@@ -47,7 +47,8 @@ Panduan resmi: [Private web app](https://developers.cloudflare.com/cloudflare-on
 
 Panduan resmi: [Tunnel](https://developers.cloudflare.com/tunnel/get-started/).
 
-`WEB_ADDR` tidak perlu diubah dan port di firewall tidak perlu dibuka. FreqUI (port 8081) jangan ikut dipasang ke tunnel.
+`WEB_ADDR` tidak perlu diubah dan port di firewall tidak perlu dibuka. `bot-web` satu-satunya tampilan web; API web
+Freqtrade tidak dinyalakan, jadi tidak ada port lain untuk dipasang ke tunnel.
 
 ## 4. Periksa
 

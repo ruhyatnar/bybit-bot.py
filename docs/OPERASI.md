@@ -24,6 +24,13 @@ sudo loginctl enable-linger "$USER"    # tetap jalan setelah logout dan setelah 
 
 WSL 2 butuh `systemd=true` di bagian `[boot]` pada `/etc/wsl.conf`, dan bot ikut mati saat Windows mati atau tidur.
 
+Satu-satunya tampilan web adalah dashboard `bybit-bot-web`; API web Freqtrade tidak dinyalakan.
+
+## Pasar yang ditradingkan
+
+Satu posisi terbuka; banyak pasar hanya di demo (`pair_mode = "trending"` di `config/bot.toml`). Aturannya ada
+di `docs/ARCHITECTURE.md`, bagian "Aturan pasar". Setelah mengubah `pair_mode`, restart `bybit-bot`.
+
 ## Sehari-hari
 
 ```bash
