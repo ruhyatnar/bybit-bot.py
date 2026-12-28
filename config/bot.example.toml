@@ -6,6 +6,7 @@
 mode = "demo"
 symbol = "BTCUSDT"
 timeframe = "1h"
+strategy_name = "EmaCrossSpot"   # atau "LgbmSpot": strategi riset, butuh models/lgbm.txt, tidak bisa live
 capital_usdt = 1000.0       # modal yang boleh dipakai bot, walau saldo akun lebih besar
 
 [strategy]                  # CONTOH untuk menguji alur, bukan strategi yang terbukti untung

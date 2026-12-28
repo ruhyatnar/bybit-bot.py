@@ -29,3 +29,16 @@ def add_signals(df: pd.DataFrame, cfg: StrategyConfig) -> pd.DataFrame:
     df["cross_up"] = above & prev_not_above & warm
     df["cross_down"] = below & prev_not_below & warm
     return df
+
+
+def add_breakout_signals(df: pd.DataFrame, entry: int, exit_: int) -> pd.DataFrame:
+    """Beli saat tutup di atas harga tertinggi `entry` lilin sebelumnya; jual saat tutup di bawah
+    harga terendah `exit_` lilin sebelumnya. Keluarga kedua untuk riset, bukan untuk bot.
+    """
+    df = df.copy()
+    above = df["close"] > df["high"].rolling(entry).max().shift(1)
+    below = df["close"] < df["low"].rolling(exit_).min().shift(1)
+    df["cross_up"] = above & ~above.shift(1, fill_value=False)
+    df["cross_down"] = below
+    df["stop_low"] = df["low"].rolling(exit_).min()
+    return df

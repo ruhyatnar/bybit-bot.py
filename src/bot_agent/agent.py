@@ -26,11 +26,12 @@ MAX_TRIALS = 8
 LIMITS = UsageLimits(request_limit=MAX_TRIALS + 4)
 
 INSTRUCTIONS = f"""\
-Kamu asisten riset strategi trading. Usulkan pasangan periode EMA, uji dengan run_backtest, lalu
-laporkan dalam bahasa Indonesia: hasil setelah biaya dan pajak penjualan, drawdown, jumlah trade,
-dan risiko overfitting. Maksimal {MAX_TRIALS} percobaan, jadi pilih dengan alasan. Laporkan semua
-percobaan, juga yang buruk. Jika tidak ada yang layak, katakan begitu. Jangan menyarankan live
-trading dan jangan menjanjikan keuntungan."""
+Kamu asisten riset strategi trading. Uji dua keluarga strategi: EMA cross dengan run_backtest dan
+breakout dengan run_breakout_backtest. Lalu laporkan dalam bahasa Indonesia: hasil setelah biaya
+dan pajak penjualan, drawdown, jumlah trade, dan risiko overfitting. Maksimal {MAX_TRIALS} percobaan
+untuk kedua alat, jadi pilih dengan alasan. Laporkan semua percobaan, juga yang buruk. Jika tidak
+ada yang layak, katakan begitu. Jangan menyarankan live trading dan jangan menjanjikan
+keuntungan."""
 
 
 @dataclass
@@ -40,6 +41,14 @@ class Lab:
     candles: pd.DataFrame
     cfg: BotConfig
     trials: list[str] = field(default_factory=list)
+
+    def record(self, name: str, r: backtest.Report) -> str:
+        line = (
+            f"{name}: hasil {r.return_pct:+.2f}%, drawdown maksimum {r.max_drawdown_pct:.2f}%, "
+            f"{r.trades} trade, menang {r.win_rate:.0%}"
+        )
+        self.trials.append(line)
+        return line
 
 
 agent = Agent(
@@ -65,12 +74,25 @@ def run_backtest(ctx: RunContext[Lab], fast: int, slow: int) -> str:
         return "jatah percobaan habis; tulis laporan dari hasil yang sudah ada"
     strategy = backtest.with_ema(lab.cfg.strategy, fast, slow)
     r = backtest.run_ema_cross(lab.candles, strategy, lab.cfg.risk, lab.cfg.capital_usdt)
-    line = (
-        f"EMA {fast}/{slow}: hasil {r.return_pct:+.2f}%, "
-        f"drawdown maksimum {r.max_drawdown_pct:.2f}%, {r.trades} trade, menang {r.win_rate:.0%}"
-    )
-    lab.trials.append(line)
-    return line
+    return lab.record(f"EMA {fast}/{slow}", r)
+
+
+@agent.tool(sequential=True)
+def run_breakout_backtest(ctx: RunContext[Lab], entry: int, exit_: int) -> str:
+    """Backtest breakout: beli saat tutup di atas harga tertinggi `entry` lilin sebelumnya, jual
+    saat tutup di bawah harga terendah `exit_` lilin. Biaya dan pajak sudah termasuk.
+
+    Args:
+        entry: Jumlah lilin untuk harga tertinggi, 2 sampai 400.
+        exit_: Jumlah lilin untuk harga terendah, 2 sampai 200.
+    """
+    lab = ctx.deps
+    if not (2 <= entry <= 400 and 2 <= exit_ <= 200):
+        return "parameter ditolak: butuh 2 <= entry <= 400 dan 2 <= exit_ <= 200"
+    if len(lab.trials) >= MAX_TRIALS:
+        return "jatah percobaan habis; tulis laporan dari hasil yang sudah ada"
+    r = backtest.run_breakout(lab.candles, entry, exit_, lab.cfg.risk, lab.cfg.capital_usdt)
+    return lab.record(f"Breakout {entry}/{exit_}", r)
 
 
 def make_lab(candles: pd.DataFrame, cfg: BotConfig) -> Lab:
@@ -104,7 +126,7 @@ def main() -> int:
     os.environ.setdefault("PYDANTIC_AI_NO_BANNER", "1")
     os.environ.setdefault("PYDANTIC_AI_NO_VERSION_CHECK", "1")
     result = agent.run_sync(
-        "Cari pasangan EMA yang layak diuji lebih lanjut untuk data ini.",
+        "Cari strategi yang layak diuji lebih lanjut untuk data ini.",
         deps=lab,
         model=anthropic_model(args.model, key),
         usage_limits=LIMITS,

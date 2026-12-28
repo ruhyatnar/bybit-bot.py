@@ -1,28 +1,43 @@
-"""CONTOH pipeline riset ML: fitur -> label -> walk-forward -> biaya dan pajak -> simpan model.
+"""Pipeline riset ML: fitur -> label -> walk-forward -> Optuna -> uji akhir -> model untuk LgbmSpot.
 
-Ini kerangka untuk diperluas, bukan strategi yang terbukti untung.
-    uv run python research/train_example.py --csv data/BTCUSDT_1h.csv
-Tanpa --csv, skrip memakai data acak buatan (hanya untuk menguji alur).
+    uv run python research/train_example.py --csv data/BTCUSDT_1h.csv           # cari parameter
+    uv run python research/train_example.py --csv data/BTCUSDT_1h.csv --final   # uji akhir, sekali
+
+Semua percobaan dicatat di data/riset.sqlite, paling banyak 50 per studi, juga jika dijalankan
+berkali-kali. 20% data terakhir terkunci sampai `--final`, dan `--final` hanya bisa sekali.
+Tanpa --csv, skrip memakai data acak buatan untuk menguji alur, dan tidak menyimpan apa pun.
+Hasil bagus di sini bukan bukti strategi untung; lanjutkan ke `bot backtest` dan demo.
 """
 
 from __future__ import annotations
 
 import argparse
-import json
-from pathlib import Path
+from dataclasses import dataclass
+from typing import Any
 
 import lightgbm as lgb
 import numpy as np
+import optuna
 import pandas as pd
 from sklearn.metrics import roc_auc_score
 
 from bot_core.backtest import read_csv, split_holdout
-from bot_core.config import RiskConfig, load_config
+from bot_core.config import TIMEFRAME_SECONDS, BotConfig, RiskConfig, load_config
 from bot_core.env import project_root
+from bot_core.features import FEATURES, HORIZON, WARMUP, add_features
+from bot_core.model import ModelInfo, model_path, save_model
 
-HORIZON = 4  # prediksi arah 4 lilin ke depan
 EMBARGO = HORIZON  # jeda antara data latih dan uji supaya label tidak bocor
-FEATURES = ["ret_1", "ret_4", "ret_24", "vol_24", "ema_ratio", "range_1"]
+MAX_TRIALS = 50
+MIN_TRADES = 30  # di bawah ini hasilnya terlalu bergantung pada kebetulan
+DEFAULTS: dict[str, Any] = {
+    "n_estimators": 200, "learning_rate": 0.03, "num_leaves": 15, "min_child_samples": 50,
+    "threshold": 0.55,
+}  # fmt: skip
+
+
+class ResearchError(Exception):
+    """Langkah riset yang ditolak supaya hasilnya tetap jujur."""
 
 
 def round_trip_cost(risk: RiskConfig) -> float:
@@ -42,77 +57,191 @@ def synthetic(n: int = 5000, seed: int = 7) -> pd.DataFrame:
     })  # fmt: skip
 
 
-def add_features(df: pd.DataFrame) -> pd.DataFrame:
-    """Hanya memakai lilin yang sudah tutup. Fase 3 memindahkannya ke bot_core."""
-    c = df["close"]
-    return df.assign(
-        ret_1=c.pct_change(1),
-        ret_4=c.pct_change(4),
-        ret_24=c.pct_change(24),
-        vol_24=c.pct_change(1).rolling(24).std(),
-        ema_ratio=c.ewm(span=20, adjust=False).mean() / c.ewm(span=50, adjust=False).mean() - 1,
-        range_1=(df["high"] - df["low"]) / c,
-    )
-
-
 def add_label(df: pd.DataFrame, cost: float) -> pd.DataFrame:
     fwd = df["close"].shift(-HORIZON) / df["close"] - 1
     labelled = df.assign(fwd_ret=fwd, label=(fwd > cost).astype(int))
-    return labelled.dropna().reset_index(drop=True)
+    return labelled.iloc[WARMUP:].dropna().reset_index(drop=True)
 
 
-def walk_forward(df: pd.DataFrame, cost: float, folds: int = 5) -> list[dict]:
+def fit(train: pd.DataFrame, params: dict[str, Any]) -> lgb.LGBMClassifier:
+    model = lgb.LGBMClassifier(
+        **{k: v for k, v in params.items() if k != "threshold"},
+        random_state=1, deterministic=True, force_row_wise=True, verbose=-1,
+    )  # fmt: skip
+    return model.fit(train[FEATURES], train["label"])
+
+
+@dataclass(frozen=True)
+class Score:
+    auc: float
+    trades: int
+    pnl: float
+
+
+def evaluate(p: np.ndarray, test: pd.DataFrame, cost: float, threshold: float) -> Score:
+    """Uji kasar: beli jika p > ambang dan sedang tanpa posisi, tahan HORIZON lilin, tanpa stop."""
+    auc = roc_auc_score(test["label"], p) if test["label"].nunique() > 1 else float("nan")
+    fwd, pnl, trades, free_at = test["fwd_ret"].to_numpy(), 0.0, 0, 0
+    for i in np.flatnonzero(p > threshold):
+        if i >= free_at:
+            pnl, trades, free_at = pnl + fwd[i] - cost, trades + 1, i + HORIZON
+    return Score(float(auc), trades, float(pnl))
+
+
+def walk_forward(
+    df: pd.DataFrame, cost: float, folds: int = 5, params: dict[str, Any] = DEFAULTS
+) -> list[Score]:
     first_train = len(df) // 2
     step = (len(df) - first_train) // folds
     results = []
     for k in range(folds):
         train_end = first_train + k * step
         train, test = df[: train_end - EMBARGO], df[train_end : train_end + step]
-        model = lgb.LGBMClassifier(
-            n_estimators=200, learning_rate=0.03, num_leaves=15, min_child_samples=50,
-            random_state=1, verbose=-1,
-        )  # fmt: skip
-        model.fit(train[FEATURES], train["label"])
-        p = model.predict_proba(test[FEATURES])[:, 1]
-        auc = roc_auc_score(test["label"], p) if test["label"].nunique() > 1 else float("nan")
-        # Uji kasar: beli jika p > 0.55 dan sedang tidak punya posisi, tahan HORIZON lilin.
-        fwd, pnl, trades, free_at = test["fwd_ret"].to_numpy(), 0.0, 0, 0
-        for i in np.flatnonzero(p > 0.55):
-            if i >= free_at:
-                pnl, trades, free_at = pnl + fwd[i] - cost, trades + 1, i + HORIZON
-        results.append({"fold": k, "auc": auc, "trades": trades, "pnl": pnl, "model": model})
+        p = fit(train, params).predict_proba(test[FEATURES])[:, 1]
+        results.append(evaluate(p, test, cost, params["threshold"]))
     return results
 
 
-def save_model(model: lgb.LGBMClassifier, path: Path) -> None:
-    """Format teks LightGBM (bukan pickle), plus daftar fitur supaya urutannya tidak tertukar."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    model.booster_.save_model(path)
-    path.with_suffix(".json").write_text(json.dumps({"features": FEATURES, "horizon": HORIZON}))
+# --- Optuna ---
 
 
-def main() -> None:
+def fingerprint(df: pd.DataFrame, cost: float) -> str:
+    return f"{int(df['ts'].iloc[0])}-{int(df['ts'].iloc[-1])}-{len(df)}-{cost:.6f}"
+
+
+def open_study(name: str, storage: str | None, data: str) -> optuna.Study:
+    study = optuna.create_study(
+        study_name=name,
+        storage=storage,
+        load_if_exists=True,
+        direction="maximize",
+        sampler=optuna.samplers.TPESampler(seed=1),
+    )
+    if study.user_attrs.setdefault("data", data) != data:
+        raise ResearchError(
+            f"studi {name} dibuat dari data atau biaya lain, jadi hasilnya tidak bisa "
+            "dibandingkan; pakai CSV yang sama atau nama baru lewat --study"
+        )
+    study.set_user_attr("data", data)
+    return study
+
+
+def tune(study: optuna.Study, df: pd.DataFrame, cost: float, trials: int = MAX_TRIALS) -> None:
+    """Cari parameter di data yang terlihat. Jatah 50 percobaan berlaku untuk seluruh studi."""
+    if "final" in study.user_attrs:
+        raise ResearchError("uji akhir studi ini sudah dipakai; mencari lagi berarti mengintip")
+
+    def objective(trial: optuna.Trial) -> float:
+        params = {
+            "n_estimators": trial.suggest_int("n_estimators", 50, 400, step=50),
+            "learning_rate": trial.suggest_float("learning_rate", 0.01, 0.2, log=True),
+            "num_leaves": trial.suggest_int("num_leaves", 4, 63),
+            "min_child_samples": trial.suggest_int("min_child_samples", 20, 300),
+            "threshold": trial.suggest_float("threshold", 0.3, 0.8),
+        }
+        scores = walk_forward(df, cost, params=params)
+        trades = sum(s.trades for s in scores)
+        trial.set_user_attr("trades", trades)
+        trial.set_user_attr("pnl_per_fold", [round(s.pnl, 6) for s in scores])
+        trial.set_user_attr("auc_per_fold", [round(s.auc, 4) for s in scores])
+        # Rata-rata dikurangi sebaran: satu fold yang kebetulan bagus tidak cukup.
+        pnl = np.array([s.pnl for s in scores])
+        return float(pnl.mean() - pnl.std()) if trades >= MIN_TRADES else -1.0
+
+    if not study.trials:
+        study.enqueue_trial(DEFAULTS)
+    used = sum(t.state != optuna.trial.TrialState.WAITING for t in study.trials)
+    left = min(trials, MAX_TRIALS - used)
+    if left > 0:
+        study.optimize(objective, n_trials=left)
+
+
+def final_test(
+    study: optuna.Study, candles: pd.DataFrame, cost: float
+) -> tuple[lgb.LGBMClassifier, Score, int]:
+    """Latih parameter terbaik di data yang terlihat, lalu nilai SEKALI di 20% data terakhir."""
+    if "final" in study.user_attrs:
+        raise ResearchError(f"uji akhir sudah pernah dijalankan: {study.user_attrs['final']}")
+    if not any(t.state.is_finished() for t in study.trials):
+        raise ResearchError("belum ada percobaan; jalankan tanpa --final dulu")
+    params = study.best_params
+    visible, _ = split_holdout(candles)
+    train = add_label(add_features(visible), cost)
+    model = fit(train, params)
+    # Fitur dihitung dari seluruh data supaya awal data uji tidak kekurangan lilin sebelumnya.
+    rows = add_label(add_features(candles), cost)
+    last_seen = int(visible["ts"].iloc[-1])
+    test = rows[rows["ts"] > last_seen].reset_index(drop=True)
+    p = model.predict_proba(test[FEATURES])[:, 1]
+    score = evaluate(p, test, cost, params["threshold"])
+    study.set_user_attr("final", {"auc": score.auc, "trades": score.trades, "pnl": score.pnl})
+    return model, score, last_seen
+
+
+def check_timeframe(candles: pd.DataFrame, cfg: BotConfig) -> None:
+    step = int(candles["ts"].diff().mode().iloc[0]) // 1000
+    if step != TIMEFRAME_SECONDS[cfg.timeframe]:
+        raise ResearchError(f"jarak lilin di CSV {step} detik, bukan {cfg.timeframe}")
+
+
+def describe(s: Score) -> str:
+    return f"AUC {s.auc:.3f}, {s.trades} trade, hasil setelah biaya dan pajak {s.pnl:+.4f}"
+
+
+def main() -> int:
     root = project_root()
     ap = argparse.ArgumentParser()
     ap.add_argument("--csv")
-    ap.add_argument("--out", type=Path, default=root / "models" / "lgbm.txt")
+    ap.add_argument("--trials", type=int, default=MAX_TRIALS, help=f"paling banyak {MAX_TRIALS}")
+    ap.add_argument("--study", help="nama studi; bawaan dari pasar dan timeframe")
+    ap.add_argument("--final", action="store_true", help="uji akhir sekali, lalu simpan model")
     a = ap.parse_args()
     own = root / "config" / "bot.toml"
-    risk = load_config(own if own.exists() else root / "config" / "bot.example.toml").risk
-    cost = round_trip_cost(risk)
+    cfg = load_config(own if own.exists() else root / "config" / "bot.example.toml")
+    cost = round_trip_cost(cfg.risk)
+    optuna.logging.set_verbosity(optuna.logging.WARNING)
 
-    candles = read_csv(a.csv) if a.csv else synthetic()
-    # 20% data terakhir = data uji akhir; jangan dipakai sampai pilihan akhir.
-    visible, holdout = split_holdout(candles)
-    results = walk_forward(add_label(add_features(visible), cost), cost)
-    for r in results:
-        print(
-            f"fold {r['fold']}: AUC {r['auc']:.3f}, {r['trades']} trade, "
-            f"hasil setelah biaya dan pajak {r['pnl']:+.4f}"
-        )
-    save_model(results[-1]["model"], a.out)
-    print(f"{len(holdout)} lilin terakhir disimpan untuk uji akhir. Model: {a.out}")
+    try:
+        if a.final and not a.csv:
+            raise ResearchError("--final butuh --csv")
+        candles = read_csv(a.csv) if a.csv else synthetic()
+        if a.csv:
+            check_timeframe(candles, cfg)
+        visible, holdout = split_holdout(candles)
+        name = a.study or f"lgbm-{cfg.symbol}-{cfg.timeframe}"
+        storage = f"sqlite:///{(root / 'data' / 'riset.sqlite').as_posix()}" if a.csv else None
+        study = open_study(name, storage, fingerprint(candles, cost))
+        if a.final:
+            model, score, last_seen = final_test(study, candles, cost)
+            print(f"Uji akhir di {len(holdout)} lilin terakhir: {describe(score)}")
+            if score.pnl <= 0 or score.trades == 0:
+                print("Tidak layak: tidak untung di data uji akhir. Model TIDAK disimpan.")
+                return 1
+            info = ModelInfo(
+                FEATURES,
+                HORIZON,
+                cfg.symbol,
+                cfg.timeframe,
+                study.best_params["threshold"],
+                last_seen,
+            )
+            save_model(model.booster_, info, model_path(root))
+            print(f"Model: {model_path(root)}. Langkah berikutnya: `bot backtest` dengan LgbmSpot.")
+            return 0
+        df = add_label(add_features(visible), cost)
+        tune(study, df, cost, a.trials if a.csv else min(a.trials, 5))
+        print(f"{len(study.trials)} dari {MAX_TRIALS} percobaan terpakai di studi {name}.")
+        for s in walk_forward(df, cost, params=study.best_params):
+            print(f"  fold: {describe(s)}")
+        print(f"Parameter terbaik: {study.best_params}")
+        if study.best_value <= 0:
+            print("Belum ada percobaan yang untung secara konsisten setelah biaya dan pajak.")
+        print(f"{len(holdout)} lilin terakhir masih terkunci untuk --final.")
+    except (ResearchError, ValueError, OSError) as e:
+        print(f"GAGAL: {e}")
+        return 2
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

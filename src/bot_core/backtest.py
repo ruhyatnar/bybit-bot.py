@@ -15,7 +15,7 @@ import pandas as pd
 from .config import RiskConfig, StrategyConfig
 from .costs import buy_cost, sell_proceeds
 from .risk import RiskGuard
-from .signals import add_signals
+from .signals import add_breakout_signals, add_signals
 
 COLUMNS = ["ts", "open", "high", "low", "close", "volume"]
 
@@ -50,11 +50,36 @@ def split_holdout(df: pd.DataFrame, holdout: float = 0.2) -> tuple[pd.DataFrame,
 def run_ema_cross(
     candles: pd.DataFrame, strategy: StrategyConfig, risk: RiskConfig, start_equity: float
 ) -> Report:
-    """Sinyal dihitung di lilin tutup ke-i, order dieksekusi di harga open lilin ke-i+1.
+    return simulate(add_signals(candles, strategy), risk, start_equity)
+
+
+def run_breakout(
+    candles: pd.DataFrame, entry: int, exit_: int, risk: RiskConfig, start_equity: float
+) -> Report:
+    return simulate(add_breakout_signals(candles, entry, exit_), risk, start_equity)
+
+
+def buy_and_hold(candles: pd.DataFrame, risk: RiskConfig, start_equity: float) -> Report:
+    """Pembanding: seluruh modal dibelikan di open pertama dan dijual di close terakhir."""
+    qty = start_equity / buy_cost(float(candles["open"].iloc[0]), risk)
+    equity = candles["close"].map(lambda c: sell_proceeds(qty * c, risk))
+    peak = equity.cummax().clip(lower=start_equity)
+    final = float(equity.iloc[-1])
+    return Report(
+        return_pct=(final / start_equity - 1) * 100,
+        max_drawdown_pct=float(((peak - equity) / peak).max()) * 100,
+        trades=1,
+        win_rate=float(final > start_equity),
+    )
+
+
+def simulate(df: pd.DataFrame, risk: RiskConfig, start_equity: float) -> Report:
+    """`df` butuh kolom cross_up, cross_down, dan stop_low selain lilin.
+
+    Sinyal dihitung di lilin tutup ke-i, order dieksekusi di harga open lilin ke-i+1.
 
     Stop aktif sejak lilin pembelian. Jika harga dibuka di bawah stop, dipakai harga open.
     """
-    df = add_signals(candles, strategy)
     ts = df["ts"].tolist()
     opens, lows, closes = df["open"].tolist(), df["low"].tolist(), df["close"].tolist()
     up, down, stops = df["cross_up"].tolist(), df["cross_down"].tolist(), df["stop_low"].tolist()
