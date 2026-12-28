@@ -1,0 +1,167 @@
+"""Freqtrade + CCXT asli dengan server Bybit tiruan: entry, stop, kill switch, dan penolakan live.
+
+Ini membuktikan alurnya, bukan sambungan ke Bybit sungguhan.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pandas as pd
+import pytest
+from freqtrade.commands import Arguments
+from freqtrade.configuration import Configuration
+from freqtrade.enums import RunMode
+from freqtrade.exceptions import OperationalException
+from freqtrade.freqtradebot import FreqtradeBot
+from freqtrade.optimize.backtesting import Backtesting
+from freqtrade.persistence import Trade
+
+from bot_core.config import Mode, parse_config
+from bot_core.costs import freqtrade_fee
+from bot_core.state import kill_path, load_state, state_path
+from bot_engine.ftconfig import build_config
+from fake_bybit import FakeBybit, now_ms
+from helpers import EXAMPLE, candles_ending_in_buy_signal, make_project, random_walk
+
+CFG = parse_config(EXAMPLE)
+
+
+def ft_config(root: Path, fake: FakeBybit, mode: Mode, runmode: RunMode, **override) -> dict:
+    config = build_config(CFG, mode, root, {}) | override
+    config["exchange"] = config["exchange"] | {
+        "ccxt_config": fake.ccxt_config(), "enable_ws": False, "key": "KEY", "secret": "SECRET",
+    }  # fmt: skip
+    path = root / "data" / "test.json"
+    path.write_text(json.dumps(config))
+    command = "trade" if runmode is RunMode.LIVE else "backtesting"
+    args = Arguments([command, "--config", str(path)]).get_parsed_arg()
+    return Configuration(args, runmode).get_config()
+
+
+@pytest.fixture
+def root(tmp_path, monkeypatch) -> Path:
+    project = make_project(tmp_path / "proyek")
+    monkeypatch.setenv("BOT_ROOT", str(project))
+    monkeypatch.delenv("LIVE_TRADING_ENABLED", raising=False)
+    return project
+
+
+def start_bot(root: Path, fake: FakeBybit) -> FreqtradeBot:
+    bot = FreqtradeBot(ft_config(root, fake, Mode.DEMO, RunMode.LIVE))
+    bot.startup()
+    return bot
+
+
+def loop(bot: FreqtradeBot, times: int = 1) -> None:
+    for _ in range(times):
+        bot.exchange._fetch_tickers_cache.clear()
+        for cache in (bot.exchange._entry_rate_cache, bot.exchange._exit_rate_cache):
+            cache.clear()
+        bot.process()
+
+
+def test_demo_entry_is_sized_by_risk_guard_then_stopped(root):
+    with FakeBybit(candles_ending_in_buy_signal(now_ms())) as fake:
+        bot = start_bot(root, fake)
+        loop(bot, 2)
+        assert [o["side"] for o in fake.orders] == ["Buy"]
+        request = fake.orders[0]["_request"]
+        assert request["category"] == "spot" and request["orderType"] == "Market"
+        trade = Trade.get_trades_proxy(is_open=True)[0]
+
+        # Rugi sampai stop, termasuk biaya dan pajak, paling banyak 0,5% dari modal 1000 USDT.
+        stop = min(c[3] for c in fake.candles[:-1][-10:])
+        per_unit = fake.price - stop + fake.price * (0.002 + 0.01)
+        assert trade.amount * per_unit == pytest.approx(5.0, rel=0.01)
+        assert trade.stop_loss == pytest.approx(stop, rel=1e-3)
+
+        # Harga menembus stop: bot menjual, tidak membuka posisi baru di lilin yang sama.
+        fake.price = stop * 0.995
+        loop(bot, 3)
+        assert [o["side"] for o in fake.orders] == ["Buy", "Sell"]
+        assert not Trade.get_trades_proxy(is_open=True)
+        closed = Trade.get_trades_proxy(is_open=False)[0]
+        loop(bot)
+        state = load_state(state_path(root, "demo"))
+        tax = closed.amount * closed.close_rate * 0.01
+        assert state.pnl == pytest.approx(closed.close_profit_abs - tax, abs=1e-6)
+        assert fake.unknown == []
+        assert not bot.config.get("fee")
+
+
+def test_kill_file_closes_position_and_survives_restart(root):
+    with FakeBybit(candles_ending_in_buy_signal(now_ms())) as fake:
+        bot = start_bot(root, fake)
+        loop(bot, 2)
+        assert Trade.get_trades_proxy(is_open=True)
+        kill_path(root).write_text("x")
+        loop(bot, 2)
+        assert [o["side"] for o in fake.orders] == ["Buy", "Sell"]
+        assert Trade.get_trades_proxy(is_open=False)[0].exit_reason == "kill_switch"
+
+        # File KILL dihapus lalu bot dinyalakan ulang: kill switch tetap aktif sampai `bot resume`.
+        kill_path(root).unlink()
+        again = start_bot(root, fake)
+        assert again.strategy.guard.killed
+        loop(again, 2)
+        assert len(fake.orders) == 2
+
+
+def test_total_loss_triggers_kill_switch(root):
+    with FakeBybit(candles_ending_in_buy_signal(now_ms())) as fake:
+        bot = start_bot(root, fake)
+        bot.strategy.guard.risk.start_equity = 1200.0  # seolah sudah rugi lebih dari 10%
+        loop(bot, 2)
+        assert bot.strategy.guard.killed and fake.orders == []
+
+
+@pytest.mark.parametrize("broken", ["pnl", "stake"])
+def test_error_in_risk_code_means_no_order(root, monkeypatch, broken):
+    """Freqtrade sendiri melanjutkan order jika callback error; bot ini harus menolaknya."""
+    with FakeBybit(candles_ending_in_buy_signal(now_ms())) as fake:
+        bot = start_bot(root, fake)
+
+        def boom(*args, **kwargs):
+            raise RuntimeError("rusak")
+
+        name = "tick" if broken == "pnl" else "stake"
+        monkeypatch.setattr(bot.strategy.guard, name, boom)
+        loop(bot, 2)
+        assert fake.orders == []
+
+
+@pytest.mark.parametrize("flag", [None, "true"])
+def test_freqtrade_direct_live_is_refused(root, monkeypatch, flag):
+    """Menjalankan Freqtrade langsung dengan konfigurasi live tetap ditolak oleh strategi."""
+    if flag:
+        monkeypatch.setenv("LIVE_TRADING_ENABLED", flag)
+    with FakeBybit(candles_ending_in_buy_signal(now_ms())) as fake:
+        config = ft_config(root, fake, Mode.LIVE, RunMode.LIVE)
+        with pytest.raises(OperationalException, match="ditolak"):
+            FreqtradeBot(config)
+        assert fake.orders == []
+
+
+def test_backtest_counts_fee_and_sell_tax(root):
+    df = random_walk(4000)
+    data = df.rename(columns={"ts": "date"}).assign(
+        date=pd.to_datetime(df["ts"], unit="ms", utc=True).astype("datetime64[ms, UTC]")
+    )
+    folder = root / "user_data" / "data" / "bybit"
+    folder.mkdir(parents=True)
+    data.to_feather(folder / "BTC_USDT-1h.feather")
+    rows = list(df.itertuples(index=False, name=None))
+    with FakeBybit(rows) as fake:
+        config = ft_config(root, fake, Mode.DRYRUN, RunMode.BACKTEST, export="none")
+        backtest = Backtesting(config)
+        backtest.start()
+        trades = backtest.all_bt_content["EmaCrossSpot"]["results"]
+    assert len(trades) > 5
+    fee = freqtrade_fee(CFG.risk)
+    assert (trades["fee_open"] == fee).all() and (trades["fee_close"] == fee).all()
+    # Hasil tiap trade = beli kena biaya 0,1%, jual kena biaya 0,1% dan pajak 1%.
+    expected = trades["close_rate"] * 0.989 / (trades["open_rate"] * 1.001) - 1
+    assert trades["profit_ratio"].to_numpy() == pytest.approx(expected.to_numpy(), abs=1e-6)
+    assert (trades["stake_amount"] <= 950).all()

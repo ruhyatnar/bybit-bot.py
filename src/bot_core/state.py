@@ -1,0 +1,69 @@
+"""Keadaan bot yang harus selamat dari restart: batas rugi harian, titik awal, dan kill switch.
+
+Disimpan sebagai laba/rugi (bukan saldo), jadi mengubah `capital_usdt` tidak merusak hitungannya.
+`updated_at` sekaligus menjadi detak jantung: jika sudah lama, bot tidak sedang berjalan.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import os
+import time
+from dataclasses import asdict, dataclass, fields
+from pathlib import Path
+
+HEARTBEAT_LIMIT_S = 60
+
+
+class StateError(Exception):
+    """File keadaan rusak."""
+
+
+@dataclass(slots=True)
+class BotState:
+    pnl: float = 0.0
+    baseline_pnl: float = 0.0
+    """Titik nol untuk batas rugi total. Hanya berubah lewat `bot resume`."""
+    day: str | None = None
+    day_start_pnl: float = 0.0
+    killed: bool = False
+    kill_reason: str = ""
+    updated_at: float = 0.0
+
+    def running(self, now: float | None = None) -> bool:
+        return (time.time() if now is None else now) - self.updated_at < HEARTBEAT_LIMIT_S
+
+    def save(self, path: Path) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(asdict(self)), encoding="utf-8")
+        os.replace(tmp, path)
+
+
+def load_state(path: Path) -> BotState | None:
+    """None jika belum pernah ada. File rusak menimbulkan error, bukan diam-diam mulai dari nol."""
+    if not path.exists():
+        return None
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+        state = BotState(**{f.name: raw[f.name] for f in fields(BotState)})
+        numbers = (state.pnl, state.baseline_pnl, state.day_start_pnl, state.updated_at)
+        if not all(math.isfinite(x) for x in numbers) or not isinstance(state.killed, bool):
+            raise ValueError("nilai tidak masuk akal")
+    except (ValueError, KeyError, TypeError) as e:
+        raise StateError(f"{path.name} rusak ({e}); periksa sebelum menjalankan bot") from e
+    return state
+
+
+def state_path(root: Path, mode: str) -> Path:
+    return root / "data" / f"state.{mode}.json"
+
+
+def db_path(root: Path, mode: str) -> Path:
+    return root / "data" / f"trades.{mode}.sqlite"
+
+
+def kill_path(root: Path) -> Path:
+    """Jika file ini ada, bot menutup posisi dan tidak membuka yang baru."""
+    return root / "data" / "KILL"

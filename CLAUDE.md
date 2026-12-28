@@ -1,0 +1,64 @@
+# Bot trading Bybit (Python)
+
+Bot spot otomatis untuk Bybit global (API V5) di atas Freqtrade, dengan pengaman risiko sendiri,
+dashboard web, dan lab riset strategi (machine learning dan AI agent). Pemilik proyek menulis dalam
+bahasa Indonesia; jawab dan tulis komentar kode dalam bahasa Indonesia.
+
+## Aturan yang tidak boleh dilanggar
+
+1. **Live trading mati secara bawaan.** Jangan pernah mengubah `mode` ke `"live"`, mengisi
+   `LIVE_TRADING_ENABLED=true`, atau menjalankan bot dengan uang sungguhan. Keputusan live milik pemilik.
+2. **Jangan membaca, menulis, atau mencetak rahasia.** Kunci API hanya ada di `.env` (tidak di-commit).
+   Jangan menyalin kunci ke kode, log, tes, atau pesan. Pakai `uv run bot check` untuk melihat kunci mana
+   yang kosong.
+3. **Setiap entry lewat `TradingGuard` / `RiskGuard`.** Jangan melemahkan batas risiko di
+   `config/bot.example.toml` atau validasi di `bot_core.config` tanpa diminta pemilik.
+4. **Callback strategi harus gagal tertutup.** Freqtrade menelan error di callback dan melanjutkan order
+   dengan ukuran bawaan. Karena itu `custom_stake_amount` harus mengembalikan 0 jika ada error, dan
+   `confirm_trade_entry` harus menolak jika pengaman belum siap. Tesnya: `test_error_in_risk_code_means_no_order`.
+5. **Spot saja.** Tidak ada futures, leverage, margin, entry paksa, tambah posisi, atau penarikan dana.
+6. **Agen riset (`bot_agent`) tidak boleh punya akses ke kunci Bybit** dan tidak boleh melihat data uji
+   akhir (20% data terakhir).
+7. **`uv run bot resume` hanya untuk pemilik.** Jangan mematikan kill switch atau menghapus file di `data/`.
+8. **Pajak penjualan wajib dihitung.** `sell_tax_rate` (1% untuk Bybit global, PPh final PMK 50/2025)
+   ikut di ukuran posisi, batas rugi, backtest, dan lab riset. Jangan dihapus atau di-nol-kan.
+9. Tidak ada strategi yang dijamin untung. Jangan menulis klaim imbal hasil di dokumen atau UI.
+10. **Tes harus lolos sebelum selesai:** `uv run ruff format --check .`, `uv run ruff check .`,
+    `uv run mypy`, `uv run pytest`.
+
+## Struktur
+
+- `src/bot_core` — tanpa jaringan dan tanpa Freqtrade: `config`, `risk`, `costs`, `signals`, `backtest`,
+  `state` (keadaan yang selamat dari restart), `env` (.env dan pemilihan mode).
+- `src/bot_engine` — `cli` (perintah `bot`), `ftconfig` (konfigurasi Freqtrade tanpa rahasia), `guard`
+  (`TradingGuard`), `ft` (menjalankan Freqtrade).
+- `user_data/strategies/EmaCrossSpot.py` — strategi contoh; memakai `bot_core.signals` yang sama dengan
+  backtest sederhana.
+- `src/bot_web` — FastAPI, hanya membaca `data/` dan hanya di 127.0.0.1.
+- `src/bot_agent` — agen Pydantic AI dengan satu alat: `run_backtest`.
+- `research/` — `fetch_klines.py`, `train_example.py`.
+- `tests/fake_bybit.py` — server Bybit tiruan; dipakai Freqtrade + CCXT asli di `test_freqtrade_e2e.py`.
+
+## Cara kerja mode
+
+- `config/bot.toml` menentukan mode. `bot run` membuat `data/freqtrade.<mode>.json` (tanpa rahasia) dan
+  meneruskan hanya kunci untuk mode itu lewat lingkungan proses.
+- `.env` dimuat otomatis dan tidak menimpa variabel yang sudah ada di lingkungan.
+- Live butuh `mode = "live"` DAN `LIVE_TRADING_ENABLED=true`, plus kunci live yang terisi. Strategi memeriksa
+  ulang, jadi `freqtrade trade` yang dijalankan langsung juga ditolak.
+- Pajak: di backtest dan dryrun sudah masuk ke opsi `fee` Freqtrade (`costs.freqtrade_fee`). Di demo dan
+  live bursa tidak memotongnya, jadi `pnl_after_tax` yang mengurangkan. Laba/rugi di FreqUI dan Telegram
+  pada mode demo dan live **belum** dipotong pajak; angka setelah pajak ada di `bot status` dan `bot-web`.
+
+## Catatan versi (diperiksa 28 Des 2026)
+
+- Freqtrade 2026.11 dikunci di `pyproject.toml`; rilis baru keluar kira-kira tiap bulan. Naikkan versi dengan
+  sengaja, baca catatan rilisnya, lalu jalankan semua tes.
+- Python 3.13 (3.12 sampai 3.14 boleh). Semua versi persis ada di `uv.lock`.
+- Pydantic AI 2.84, model bawaan `claude-sonnet-5-5`; ganti dengan `--model`.
+
+## Cara bekerja
+
+- Kerjakan satu fase di `docs/BUILD_PLAN.md` dalam satu waktu, dan centang syarat lulusnya.
+- Sebelum menulis kode untuk library, cek dokumentasi versi yang terkunci, bukan ingatan.
+- Perubahan kecil dan teruji lebih baik daripada perubahan besar sekaligus.

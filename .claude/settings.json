@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "allow": [
+      "Bash(uv sync)",
+      "Bash(uv run pytest)",
+      "Bash(uv run pytest *)",
+      "Bash(uv run ruff *)",
+      "Bash(uv run mypy)",
+      "Bash(uv run bot check)",
+      "Bash(uv run bot status)"
+    ],
+    "ask": [
+      "Bash(uv run bot run*)",
+      "Bash(uv run bot-agent*)",
+      "Bash(uv run freqtrade *)",
+      "Bash(docker compose *)"
+    ],
+    "deny": [
+      "Read(./.env)",
+      "Read(./.env.local)",
+      "Edit(./.env)",
+      "Bash(*bot resume*)",
+      "Bash(*LIVE_TRADING_ENABLED=true*)"
+    ]
+  }
+}

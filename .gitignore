@@ -1,0 +1,14 @@
+.env
+.env.local
+.venv/
+config/bot.toml
+data/*
+!data/.gitkeep
+models/*
+!models/.gitkeep
+user_data/*
+!user_data/strategies/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/

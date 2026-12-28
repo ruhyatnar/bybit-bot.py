@@ -1,0 +1,63 @@
+"""Data dan proyek sementara untuk tes."""
+
+from __future__ import annotations
+
+import shutil
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+ROOT = Path(__file__).resolve().parent.parent
+EXAMPLE = (ROOT / "config" / "bot.example.toml").read_text(encoding="utf-8")
+HOUR = 3_600_000
+
+
+def random_walk(n: int = 3000, seed: int = 7, end_ms: int | None = None) -> pd.DataFrame:
+    """Lilin acak. `end_ms` = waktu buka lilin terakhir."""
+    rng = np.random.default_rng(seed)
+    close = 50_000 * np.exp(np.cumsum(rng.normal(0, 0.006, n)))
+    open_ = np.concatenate([[close[0]], close[:-1]])
+    high = np.maximum(open_, close) * (1 + rng.uniform(0, 0.002, n))
+    low = np.minimum(open_, close) * (1 - rng.uniform(0, 0.002, n))
+    start = 1_700_000_000_000 // HOUR * HOUR if end_ms is None else end_ms - (n - 1) * HOUR
+    data = {"open": open_, "high": high, "low": low, "close": close}
+    df = pd.DataFrame(
+        {"ts": start + np.arange(n) * HOUR, **{k: v.round(1) for k, v in data.items()}}
+    )
+    df["volume"] = rng.uniform(1, 10, n).round(3)
+    return df
+
+
+def make_project(path: Path, config: str = EXAMPLE, env: str = "") -> Path:
+    """Salinan proyek minimal dengan konfigurasi dan .env sendiri."""
+    (path / "config").mkdir(parents=True)
+    (path / "data").mkdir()
+    shutil.copy(ROOT / "config" / "bot.example.toml", path / "config")
+    (path / "config" / "bot.toml").write_text(config, encoding="utf-8")
+    (path / ".env").write_text(env, encoding="utf-8")
+    shutil.copytree(ROOT / "user_data" / "strategies", path / "user_data" / "strategies")
+    return path
+
+
+def candles_ending_in_buy_signal(now_ms: int) -> list[tuple]:
+    """Turun lama, naik tajam, dan berhenti tepat saat EMA memotong ke atas.
+
+    Baris terakhir adalah lilin yang masih berjalan; sinyal ada di lilin tutup sebelumnya.
+    """
+    from bot_core.config import parse_config
+    from bot_core.signals import add_signals
+
+    down = 60_000 - np.arange(500) * 20.0
+    close = np.concatenate([down, down[-1] + np.arange(1, 60) * 150.0])
+    open_ = np.concatenate([[close[0]], close[:-1]])
+    df = pd.DataFrame({"open": open_, "close": close})
+    df["high"] = df[["open", "close"]].max(axis=1) + 5
+    df["low"] = df[["open", "close"]].min(axis=1) - 5
+    cross = add_signals(df, parse_config(EXAMPLE).strategy)["cross_up"]
+    df = df.iloc[: int(cross.to_numpy().argmax()) + 2]
+    first = now_ms // HOUR * HOUR - (len(df) - 1) * HOUR
+    return [
+        (first + i * HOUR, r.open, r.high, r.low, r.close, 3.0)
+        for i, r in enumerate(df.itertuples())
+    ]

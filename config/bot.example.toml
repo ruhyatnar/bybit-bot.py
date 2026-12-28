@@ -1,0 +1,25 @@
+# Salin ke config/bot.toml lalu sesuaikan. Jangan taruh kunci API di file ini.
+# mode:
+#   "demo"   = order dikirim ke Bybit Demo Trading (uang virtual, butuh kunci demo)
+#   "dryrun" = simulasi di komputer sendiri dengan harga nyata (tanpa akun dan tanpa kunci)
+#   "live"   = uang sungguhan; juga butuh LIVE_TRADING_ENABLED=true di .env. Baru dipakai di Fase 4.
+mode = "demo"
+symbol = "BTCUSDT"
+timeframe = "1h"
+capital_usdt = 1000.0       # modal yang boleh dipakai bot, walau saldo akun lebih besar
+
+[strategy]                  # CONTOH untuk menguji alur, bukan strategi yang terbukti untung
+ema_fast = 20
+ema_slow = 50
+stop_lookback = 10          # stop = harga terendah 10 lilin terakhir
+
+[risk]
+risk_per_trade = 0.005      # 0,5% saldo per trade
+max_daily_loss = 0.02       # berhenti buka posisi baru jika rugi 2% hari itu
+max_total_drawdown = 0.10   # kill switch di rugi 10% dari modal awal bot
+max_open_positions = 1
+fee_rate = 0.001            # Bybit spot non-VIP: 0,1% per order
+# Pajak final penjualan aset kripto (PMK 50/2025): 1% lewat platform luar negeri seperti Bybit global,
+# 0,21% lewat platform berizin Indonesia. Dihitung di ukuran posisi dan backtest; bursa tidak memotongnya
+# otomatis, jadi pajak ini disetor sendiri. Bukan nasihat pajak.
+sell_tax_rate = 0.01

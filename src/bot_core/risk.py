@@ -1,0 +1,80 @@
+"""Pengaman risiko. Semua entry harus lewat sini sebelum order dikirim ke bursa."""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+from datetime import UTC, date, datetime
+
+from .config import RiskConfig
+
+
+@dataclass(frozen=True, slots=True)
+class Decision:
+    qty: float = 0.0
+    reason: str = ""
+
+    @property
+    def allowed(self) -> bool:
+        return self.qty > 0
+
+
+class RiskGuard:
+    def __init__(self, cfg: RiskConfig, equity: float) -> None:
+        if not (math.isfinite(equity) and equity > 0):
+            raise ValueError("ekuitas awal harus lebih dari 0")
+        self.cfg = cfg
+        self.start_equity = equity
+        self.day_start_equity = equity
+        self.day: date | None = None
+        self.open_positions = 0
+        self.killed = False
+
+    def on_time(self, now: datetime, equity: float) -> None:
+        """Catat ekuitas awal hari saat tanggal UTC berganti, lalu cek batas rugi total."""
+        today = now.astimezone(UTC).date()
+        if self.day != today:
+            self.day = today
+            self.day_start_equity = equity
+        self.update_equity(equity)
+
+    def kill(self) -> None:
+        """Kill switch manual."""
+        self.killed = True
+
+    def update_equity(self, equity: float) -> None:
+        """Nyalakan kill switch jika rugi total melewati batas atau ekuitas tidak masuk akal."""
+        if (
+            not math.isfinite(equity)
+            or (self.start_equity - equity) / self.start_equity >= self.cfg.max_total_drawdown
+        ):
+            self.killed = True
+
+    def position_size(self, equity: float, entry: float, stop: float) -> float:
+        """Jumlah koin supaya rugi sampai stop = risk_per_trade x ekuitas.
+
+        Sudah termasuk biaya beli dan jual serta pajak penjualan (dihitung di harga entry,
+        sedikit lebih hati-hati daripada di harga stop).
+        """
+        if not all(math.isfinite(x) and x > 0 for x in (equity, entry, stop)) or stop >= entry:
+            return 0.0
+        per_unit = (entry - stop) + entry * (self.cfg.fee_rate * 2 + self.cfg.sell_tax_rate)
+        qty = equity * self.cfg.risk_per_trade / per_unit
+        return min(qty, equity * 0.95 / entry)  # jangan pernah lebih dari saldo
+
+    def check_entry(
+        self, equity: float, entry: float, stop: float, data_age_s: float, max_age_s: float
+    ) -> Decision:
+        self.update_equity(equity)
+        if self.killed:
+            return Decision(reason="kill switch aktif")
+        if not 0 <= data_age_s <= max_age_s:
+            return Decision(reason="data basi")
+        if (self.day_start_equity - equity) / self.day_start_equity >= self.cfg.max_daily_loss:
+            return Decision(reason="batas rugi harian tercapai")
+        if self.open_positions >= self.cfg.max_open_positions:
+            return Decision(reason="jumlah posisi maksimum")
+        qty = self.position_size(equity, entry, stop)
+        if qty <= 0:
+            return Decision(reason="stop tidak valid")
+        return Decision(qty=qty)

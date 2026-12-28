@@ -1,0 +1,165 @@
+from __future__ import annotations
+
+import math
+from dataclasses import replace
+from datetime import UTC, datetime
+
+import pandas as pd
+import pytest
+
+from bot_core.backtest import read_csv, run_ema_cross, split_holdout
+from bot_core.config import ConfigError, LiveNotEnabledError, Mode, parse_config
+from bot_core.costs import buy_cost, freqtrade_fee, sell_proceeds
+from bot_core.risk import RiskGuard
+from bot_core.signals import add_signals
+from helpers import EXAMPLE, random_walk
+
+CFG = parse_config(EXAMPLE)
+NO_TAX = replace(CFG.risk, sell_tax_rate=0.0)
+
+
+def test_example_is_demo_with_one_percent_sell_tax():
+    assert CFG.mode is Mode.DEMO
+    assert CFG.effective_mode(None) is Mode.DEMO
+    assert CFG.risk.sell_tax_rate == 0.01
+    assert CFG.pair == "BTC/USDT"
+
+
+def test_mode_defaults_to_demo_when_missing():
+    assert parse_config(EXAMPLE.replace('mode = "demo"', "")).mode is Mode.DEMO
+
+
+@pytest.mark.parametrize("flag", [None, "", "1", "TRUE", "True", " true"])
+def test_live_needs_exact_flag(flag):
+    cfg = parse_config(EXAMPLE.replace('mode = "demo"', 'mode = "live"'))
+    with pytest.raises(LiveNotEnabledError):
+        cfg.effective_mode(flag)
+    assert cfg.effective_mode("true") is Mode.LIVE
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        ("risk_per_trade = 0.005", "risk_per_trade = 0.5"),
+        ("risk_per_trade = 0.005", "risk_per_trade = nan"),
+        ("max_daily_loss = 0.02", "max_daily_loss = 0"),
+        ("max_open_positions = 1", "max_open_positions = 3"),
+        ("fee_rate = 0.001", "fee_rate = -0.001"),
+        ("sell_tax_rate = 0.01", ""),
+        ("sell_tax_rate = 0.01", 'sell_tax_rate = "1%"'),
+        ("sell_tax_rate = 0.01", "sell_tax = 0.01\nsell_tax_rate = 0.01"),
+        ('symbol = "BTCUSDT"', 'symbol = "BTC/USDT"'),
+        ('timeframe = "1h"', 'timeframe = "7h"'),
+        ("capital_usdt = 1000.0", "capital_usdt = 0"),
+        ("ema_fast = 20", "ema_fast = 60"),
+        ('mode = "demo"', 'mode = "Live"'),
+    ],
+)
+def test_rejects_bad_config(old, new):
+    assert old in EXAMPLE
+    with pytest.raises(ConfigError):
+        parse_config(EXAMPLE.replace(old, new))
+
+
+# --- Ukuran posisi dan batas rugi ---
+
+
+def test_size_counts_fee_and_tax():
+    # rugi per unit = 5 + 0,2 biaya + 1 pajak = 6,2; tanpa pajak 5,2
+    assert RiskGuard(CFG.risk, 1000).position_size(1000, 100, 95) == pytest.approx(5 / 6.2)
+    assert RiskGuard(NO_TAX, 1000).position_size(1000, 100, 95) == pytest.approx(5 / 5.2)
+
+
+def test_size_never_exceeds_balance():
+    assert RiskGuard(NO_TAX, 1000).position_size(1000, 100, 99.99) * 100 <= 950 + 1e-9
+
+
+@pytest.mark.parametrize("stop", [100, 101, 0, -1, math.nan, math.inf])
+def test_bad_stop_is_rejected(stop):
+    assert not RiskGuard(CFG.risk, 1000).check_entry(1000, 100, stop, 0, 60).allowed
+
+
+def test_daily_loss_blocks_until_next_utc_day():
+    g = RiskGuard(CFG.risk, 1000)
+    g.on_time(datetime(2026, 1, 1, 10, tzinfo=UTC), 1000)
+    assert g.check_entry(985, 100, 95, 0, 60).allowed
+    assert g.check_entry(979, 100, 95, 0, 60).reason == "batas rugi harian tercapai"
+    g.on_time(datetime(2026, 1, 1, 23, 59, tzinfo=UTC), 979)
+    assert not g.check_entry(979, 100, 95, 0, 60).allowed
+    g.on_time(datetime(2026, 1, 2, 0, 0, tzinfo=UTC), 979)
+    assert g.check_entry(979, 100, 95, 0, 60).allowed
+
+
+def test_total_loss_kills_and_stays_killed():
+    g = RiskGuard(CFG.risk, 1000)
+    assert g.check_entry(899, 100, 95, 0, 60).reason == "kill switch aktif"
+    assert not g.check_entry(1100, 100, 95, 0, 60).allowed
+
+
+def test_stale_data_max_positions_and_bad_equity():
+    g = RiskGuard(CFG.risk, 1000)
+    assert g.check_entry(1000, 100, 95, 7201, 7200).reason == "data basi"
+    assert g.check_entry(1000, 100, 95, -5, 7200).reason == "data basi"
+    g.open_positions = 1
+    assert g.check_entry(1000, 100, 95, 0, 60).reason == "jumlah posisi maksimum"
+    g.open_positions = 0
+    assert not g.check_entry(math.nan, 100, 95, 0, 60).allowed
+
+
+# --- Biaya, sinyal, backtest ---
+
+
+def test_freqtrade_fee_matches_real_round_trip():
+    f = freqtrade_fee(CFG.risk)
+    real = sell_proceeds(110, CFG.risk) / buy_cost(100, CFG.risk)
+    assert 110 * (1 - f) / (100 * (1 + f)) == pytest.approx(real, rel=1e-12)
+    assert freqtrade_fee(NO_TAX) == pytest.approx(0.001)
+
+
+def test_signals_do_not_look_ahead():
+    df = random_walk(600)
+    changed = df.copy()
+    changed.loc[550:, ["open", "high", "low", "close"]] *= 3
+    a, b = add_signals(df, CFG.strategy)[:550], add_signals(changed, CFG.strategy)[:550]
+    pd.testing.assert_frame_equal(a, b)
+    assert a["cross_up"].any() and a["cross_down"].any()
+
+
+def test_backtest_trades_and_tax_lowers_return():
+    df = random_walk(3000)
+    taxed = run_ema_cross(df, CFG.strategy, CFG.risk, 1000)
+    free = run_ema_cross(df, CFG.strategy, NO_TAX, 1000)
+    assert taxed.trades > 5 and 0 <= taxed.win_rate <= 1 and 0 <= taxed.max_drawdown_pct < 100
+    assert taxed.return_pct < free.return_pct
+
+
+def test_backtest_fills_at_next_open_not_signal_close():
+    """Lonjakan harga di open berikutnya harus menaikkan harga beli."""
+    df = random_walk(3000)
+    base = run_ema_cross(df, CFG.strategy, CFG.risk, 1000)
+    worse = df.copy()
+    buys = add_signals(df, CFG.strategy)["cross_up"].shift(1, fill_value=False)
+    worse.loc[buys, "open"] = worse.loc[buys, "high"]
+    assert run_ema_cross(worse, CFG.strategy, CFG.risk, 1000).return_pct < base.return_pct
+
+
+def test_flat_market_does_nothing():
+    df = random_walk(300)
+    df[["open", "high", "low", "close"]] = 100.0
+    r = run_ema_cross(df, CFG.strategy, CFG.risk, 1000)
+    assert (r.trades, r.return_pct) == (0, 0.0)
+
+
+def test_read_csv_and_holdout(tmp_path):
+    df = random_walk(100)
+    path = tmp_path / "x.csv"
+    df.to_csv(path, index=False)
+    visible, holdout = split_holdout(read_csv(path))
+    assert (len(visible), len(holdout)) == (80, 20)
+    assert visible["ts"].max() < holdout["ts"].min()
+    df.iloc[::-1].to_csv(path, index=False)
+    with pytest.raises(ValueError, match="urut"):
+        read_csv(path)
+    df.drop(columns="low").to_csv(path, index=False)
+    with pytest.raises(ValueError, match="low"):
+        read_csv(path)

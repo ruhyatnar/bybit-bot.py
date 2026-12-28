@@ -1,0 +1,65 @@
+# Rencana pembangunan bertahap
+
+Setiap fase punya syarat lulus. Jika belum lulus, jangan lanjut; perbaiki dulu.
+Prompt untuk memulai tiap fase di Claude Code ada di `docs/PROMPTS.md`.
+
+## Fase 0 — Persiapan (dikerjakan pemilik)
+
+- [ ] Semua dependensi wajib terpasang; `scripts/check-deps` lolos.
+- [ ] `uv sync` dan `uv run pytest` lolos.
+- [ ] `cp config/bot.example.toml config/bot.toml` dan `cp .env.example .env`.
+- [ ] Akun Bybit global lolos KYC dari Indonesia (belum terverifikasi). Selama menunggu, pakai `mode = "dryrun"`.
+- [ ] Kunci API **demo** dibuat sendiri (Read-Write, hanya Spot Trade, tanpa Withdraw/Transfer, diikat IP),
+      lalu diisi ke `.env`.
+- Syarat lulus: `uv run bot check` menulis "siap jalan".
+
+## Fase 1 — Backtest dan strategi sendiri
+
+Strategi contoh, ukuran posisi, stop, dan kill switch sudah ada dan teruji. Fase ini mengganti contoh dengan
+ide sendiri.
+
+- [ ] `uv run bot download` lalu `uv run bot backtest`; simpan hasil contoh sebagai pembanding.
+- [ ] Strategi sendiri: rumus sinyal di `bot_core/signals.py`, dipakai strategi Freqtrade dan backtest sederhana.
+- [ ] Tes sinyal: tidak melihat masa depan, dan stop selalu di bawah harga beli.
+- [ ] Alat cek kebocoran data Freqtrade bersih (jalankan `bot backtest` dulu, supaya file konfigurasinya ada):
+      `uv run freqtrade lookahead-analysis --config data/freqtrade.dryrun.json --strategy EmaCrossSpot` dan perintah
+      yang sama dengan `recursive-analysis`. Lookahead butuh minimal 10 trade di rentang datanya.
+- [ ] Bandingkan dengan beli lalu simpan, dan dengan `sell_tax_rate` 1% serta 0,21%.
+- Syarat lulus: semua tes hijau; backtest 2 tahun menghasilkan laporan (hasil, drawdown, jumlah trade,
+  persentase menang) setelah biaya dan pajak.
+
+## Fase 2 — Demo, dashboard, dan pemantauan
+
+- [ ] `uv run bot run` di mode demo; periksa order pertama di halaman Demo Trading Bybit.
+- [ ] FreqUI: isi `FREQUI_PASSWORD`, jalankan `uv run freqtrade install-ui`, buka http://127.0.0.1:8081.
+- [ ] `bot-web`: login, grafik harga dan posisi (TradingView Lightweight Charts), laba/rugi setelah pajak, tombol
+      kill switch dengan konfirmasi. Tetap hanya di 127.0.0.1; dari ponsel lewat Tailscale.
+- [ ] Telegram: isi token dan chat ID di `.env`.
+- [ ] Layanan systemd atau Docker Compose dengan restart otomatis, dan peringatan jika `updated_at` di
+      `data/state.<mode>.json` lebih tua dari 2 menit saat ada posisi terbuka.
+- [ ] Cadangan harian folder `data/`.
+- Syarat lulus: bot jalan 4 minggu di demo tanpa campur tangan; tidak ada order ganda; semua stop jalan; pulih
+  sendiri setelah restart dan putus koneksi; hasil tidak jauh dari backtest periode yang sama.
+
+## Fase 3 — Lab riset ML dan AI agent (bisa paralel dengan Fase 2)
+
+- [ ] `add_features` dipindah ke `bot_core` supaya strategi live dan lab memakai fungsi yang sama.
+- [ ] `research/train_example.py` diperluas: Optuna dengan batas 50 percobaan, catatan semua percobaan di SQLite,
+      20% data terakhir tetap terkunci sampai pilihan akhir.
+- [ ] Strategi yang memuat model LightGBM dari `models/` dan menolak jalan jika daftar fiturnya berbeda.
+- [ ] Bandingkan dengan FreqAI (`freqtrade[freqai]`) jika butuh latih ulang otomatis.
+- [ ] Agen boleh mengusulkan keluarga strategi lain lewat alat backtest baru; tetap tanpa kunci Bybit, tanpa
+      menulis file strategi, dan tanpa melihat data uji akhir.
+- Syarat lulus: setiap strategi temuan kembali ke Fase 1 dan 2 (backtest + 4 minggu demo) sebelum boleh live.
+
+## Fase 4 — Live kecil (keputusan pemilik)
+
+- [ ] Pemilik sendiri membuat kunci live, mengisi `.env`, menyalakan `LIVE_TRADING_ENABLED=true`, dan
+      mengubah `mode = "live"`. Ketiganya wajib; bot menolak jika satu kurang.
+- [ ] Pemilik mencatat penjualan untuk pajak (1% PPh final di platform luar negeri disetor sendiri).
+- [ ] Modal yang siap hilang seluruhnya; ukuran order mendekati minimum bursa; 4–8 minggu.
+- Syarat lulus: perilaku sama dengan demo; selisih hasil dengan backtest bisa dijelaskan.
+
+## Fase 5 — Naik bertahap
+
+- [ ] Modal dinaikkan sedikit demi sedikit setelah tiap tahap stabil; kill switch tetap aktif; tinjau log mingguan.

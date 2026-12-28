@@ -1,0 +1,75 @@
+# Arsitektur
+
+Riset (ML dan AI agent) terpisah dari jalur live. Hanya Freqtrade yang mengirim order, dan setiap entry
+harus lolos `TradingGuard`.
+
+```
+Bybit V5 (api-demo.bybit.com untuk demo, api.bybit.com untuk live)
+   │  WebSocket + REST lewat CCXT: lilin, harga, saldo, order
+   ▼
+Freqtrade (proses `bot run`)
+   ├─ lilin yang sudah tutup → EmaCrossSpot (bot_core.signals)
+   ├─ sinyal beli → TradingGuard: kill switch, rugi harian, data basi, ukuran posisi → order
+   ├─ stop dan keluar dijaga bot tiap ±5 detik
+   └─ SQLite: order dan trade          data/state.<mode>.json: batas rugi, kill switch, detak jantung
+          │                                        │
+          ├──────────────► bot-web (FastAPI, hanya membaca) ◄──────────────┘
+          └──────────────► FreqUI dan Telegram (bawaan Freqtrade, opsional)
+
+research/ dan bot-agent: data historis saja, tanpa kunci Bybit
+```
+
+## Lapisan dan pilihan
+
+| Lapisan | Pilihan | Alasan | Alternatif |
+| --- | --- | --- | --- |
+| Engine, backtest, koneksi Bybit | Freqtrade 2026.11 + CCXT 4.5.99 | Rilis stabil tiap bulan, Bybit didukung resmi termasuk demo, sudah ada FreqUI, Telegram, SQLite, hyperopt, dan FreqAI | NautilusTrader 2 (Python), setelah versi final keluar |
+| Risiko | `bot_core.risk` + `bot_engine.guard` | Aturan terpisah dari strategi dan diuji sendiri | Protections bawaan Freqtrade sebagai lapisan kedua |
+| Data riset | CSV/Feather + pandas | Format yang sama dengan Freqtrade | Polars, DuckDB |
+| Data operasional | SQLite (bawaan Freqtrade) | Cukup untuk satu bot, mudah dicadangkan | PostgreSQL |
+| ML | LightGBM + scikit-learn + Optuna | Latih dan jalankan di bahasa yang sama, tanpa ekspor ONNX | FreqAI untuk latih ulang otomatis |
+| AI agent | Pydantic AI 2.84 + Claude | Pengganti terdekat Rig: alat bertipe, banyak penyedia model, batas pemakaian, model tiruan untuk tes | Anthropic SDK langsung, LangGraph, Claude Agent SDK |
+| Web | FreqUI untuk hari pertama, FastAPI untuk dashboard sendiri | FastAPI sudah ikut terpasang bersama Freqtrade | React/SvelteKit di atas API yang sama |
+| Operasional | systemd atau Docker di satu VPS | Sederhana | Prometheus + Grafana |
+
+### Kenapa bukan NautilusTrader
+
+Versi Rust proyek ini memakai NautilusTrader. Di Python, versi stabilnya (1.231.0) hanya menerima perbaikan
+keamanan penting selama masa transisi, dan versi 2 masih release candidate (2.0.0rc12, 26 Des 2026) yang
+menurut dokumentasinya belum disarankan untuk modal sungguhan. Kelebihannya nyata: stop bisa dipasang di
+bursa untuk spot dan kode backtest persis sama dengan live. Tinjau lagi setelah 2.0.0 final.
+
+Yang lain: **Hummingbot** mendukung Bybit tapi fokusnya market making; **Jesse** butuh plugin berbayar untuk
+live; **vectorbt** dan **backtesting.py** hanya untuk riset.
+
+## Batasan yang perlu diketahui
+
+- **Stop dijaga bot, bukan bursa.** Freqtrade belum mendukung stoploss on exchange untuk spot Bybit. Jika
+  komputer mati atau internet putus, stop tidak jalan. Karena itu bot sebaiknya di VPS dengan restart otomatis
+  dan peringatan jika detak jantung berhenti (Fase 2).
+- **Hanya satu pasar dan satu posisi.** `max_open_positions` sengaja dibatasi 1.
+- **Satu akun untuk satu bot.** Trade manual di akun yang sama mengacaukan hitungan; pakai sub-akun.
+- **Kill switch juga berlaku di backtest.** Jika strategi rugi 10%, backtest berhenti membuka posisi dari situ,
+  persis seperti bot sungguhan.
+
+## Aturan risiko (nilai awal di `config/bot.example.toml`)
+
+| Aturan | Nilai | Perilaku |
+| --- | --- | --- |
+| Modal bot | 1000 USDT | Bot tidak memakai lebih dari ini walau saldo akun lebih besar |
+| Risiko per trade | 0,5% | Ukuran posisi dari jarak ke stop, termasuk biaya dua sisi dan pajak |
+| Rugi harian | 2% | Tidak membuka posisi baru sampai hari berikutnya (UTC); tetap berlaku setelah restart |
+| Rugi total | 10% | Kill switch: tutup posisi dan berhenti sampai pemilik menjalankan `bot resume` |
+| Posisi terbuka | 1 | Sinyal baru diabaikan |
+| Data basi | > 2 lilin | Tidak membuka posisi |
+| Di bawah minimum bursa | — | Entry ditolak, tidak dibulatkan ke atas |
+| Biaya | 0,1% per order | Bybit spot non-VIP |
+| Pajak penjualan | 1% dari nilai jual | PPh final PMK 50/2025 lewat platform luar negeri (0,21% di platform berizin); disetor sendiri |
+
+## Status hukum (dicatat 26 Des 2026)
+
+Bybit global tidak diawasi OJK. Siaran pers Satgas PASTI SP 11/STPASTI/VI/2026 (OJK, 22 Jun 2026)
+menyatakan kegiatan usaha 228 pedagang aset keuangan digital ilegal telah dihentikan, dan lampirannya
+"Daftar Entitas PAKD Ilegal (Juni 2026)" mencantumkan Bybit Fintech Limited (bybit.com) di nomor 4.
+Yang diawasi OJK adalah Bybit Indonesia (bybit.id), entitas terpisah. Apakah akun dari Indonesia lolos KYC
+di Bybit global belum terverifikasi; ini dicek pemilik di Fase 0. Freqtrade belum mendukung Bybit Indonesia.

@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bot Bybit</title>
+<style>
+:root{color-scheme:light dark}
+body{font-family:system-ui,sans-serif;max-width:720px;margin:0 auto;padding:1rem;line-height:1.5}
+dl{display:grid;grid-template-columns:auto 1fr;gap:.35rem 1rem}
+dt{opacity:.7}dd{margin:0;font-weight:600}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:.9rem}
+th,td{text-align:left;padding:.4rem .6rem;border-bottom:1px solid #8884;white-space:nowrap}
+</style>
+</head>
+<body>
+<h1>Bot Bybit</h1>
+<dl id="status"><dt>Status</dt><dd>memuat…</dd></dl>
+<h2>Trade selesai</h2>
+<div class="scroll"><table><thead><tr><th>Tutup (UTC)</th><th>Pasar</th><th>Alasan</th><th>Hasil setelah pajak</th></tr></thead>
+<tbody id="trades"></tbody></table></div>
+<p><small>Halaman awal. Fase 2 menambah login, grafik, dan tombol kill switch.</small></p>
+<script>
+const usdt = n => (n >= 0 ? '+' : '') + n.toFixed(2) + ' USDT';
+const cell = (tag, text) => Object.assign(document.createElement(tag), {textContent: text});
+const get = async path => { const r = await fetch(path); if (!r.ok) throw new Error(r.status); return r.json(); };
+async function refresh() {
+  const box = document.getElementById('status');
+  try {
+    const [s, t] = await Promise.all([get('/api/status'), get('/api/trades')]);
+    const rows = [['Mode', s.mode + (s.live_trading ? ' (uang sungguhan)' : '')], ['Pasar', s.symbol + ' ' + s.timeframe],
+      ['Bot', s.running ? 'berjalan' : 'tidak berjalan'], ['Kill switch', s.kill_switch ? 'AKTIF' : 'mati'],
+      ['Laba/rugi', usdt(s.pnl_after_tax) + ' setelah biaya dan pajak']];
+    box.replaceChildren(...rows.flatMap(([k, v]) => [cell('dt', k), cell('dd', v)]));
+    document.getElementById('trades').replaceChildren(...t.map(x => {
+      const tr = document.createElement('tr');
+      tr.append(cell('td', x.close_date.slice(0, 16)), cell('td', x.pair), cell('td', x.exit_reason || '-'), cell('td', usdt(x.profit_after_tax)));
+      return tr;
+    }));
+  } catch { box.replaceChildren(cell('dt', 'Status'), cell('dd', 'tidak terhubung')); }
+}
+refresh(); setInterval(refresh, 10000);
+</script>
+</body>
+</html>

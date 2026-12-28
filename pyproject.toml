@@ -1,0 +1,69 @@
+[project]
+name = "bybit-bot-python"
+version = "0.1.0"
+description = "Bot spot Bybit global: Freqtrade + pengaman risiko sendiri, dashboard FastAPI, lab riset ML dan AI agent"
+requires-python = ">=3.12,<3.15"
+dependencies = [
+    "freqtrade==2026.11",
+    "fastapi>=0.169",
+    "uvicorn>=0.50",
+    "python-dotenv>=1.2",
+    "numpy>=2.0",
+    "pandas>=3.0,<4",
+]
+
+[project.scripts]
+bot = "bot_engine.cli:main"
+bot-web = "bot_web.app:main"
+bot-agent = "bot_agent.agent:main"
+
+[dependency-groups]
+dev = ["pytest>=9", "ruff>=0.17", "mypy>=2.0", "pandas-stubs", "httpx2"]
+# Lab riset machine learning
+lab = ["lightgbm>=4.7", "scikit-learn>=1.9", "optuna>=5.0"]
+# Agen riset (memakai API model berbayar saat dijalankan)
+agent = ["pydantic-ai-slim[anthropic]>=2.80,<3"]
+
+[tool.uv]
+default-groups = ["dev", "lab", "agent"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/bot_core", "src/bot_engine", "src/bot_web", "src/bot_agent"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["research", "tests"]
+filterwarnings = ["ignore::DeprecationWarning"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "research", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "S", "RUF", "SIM"]
+ignore = [
+    "S101",   # assert dipakai di tes
+    "S603",   # subprocess hanya memanggil freqtrade dengan argumen tetap
+    "S608",   # SQL statis, tanpa masukan pengguna
+    "RUF001", "RUF002", "RUF003",
+]
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S"]
+"user_data/strategies/*" = ["RUF012"]  # gaya atribut kelas Freqtrade
+
+[tool.mypy]
+python_version = "3.12"
+files = ["src"]
+mypy_path = "src"
+explicit_package_bases = true
+disallow_untyped_defs = true
+warn_unused_ignores = true
+[[tool.mypy.overrides]]
+module = ["freqtrade.*"]
+ignore_missing_imports = true
+follow_imports = "skip"
