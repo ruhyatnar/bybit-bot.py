@@ -2,7 +2,8 @@
 
 Bot spot untuk Bybit global di atas Freqtrade, dengan pengaman risiko sendiri, dashboard web, dan lab
 riset machine learning + AI agent. Mode bawaan **demo**; live ditolak kecuali Anda sendiri menyalakannya.
-Ini bukan nasihat keuangan, dan tidak ada strategi yang dijamin untung.
+Ini bukan nasihat keuangan, dan tidak ada strategi yang dijamin untung. Status 28 Des 2026: bot berjalan di demo,
+dan belum ada strategi yang terbukti layak untuk uang sungguhan (`docs/RISET.md`).
 
 ## Mulai dalam 5 langkah
 
@@ -35,6 +36,7 @@ komputer sendiri dengan harga nyata, tanpa akun dan tanpa kunci.
 | `uv run bot-web` | Dashboard sendiri di http://127.0.0.1:8080 (isi `WEB_PASSWORD` di `.env` dulu) |
 | `uv run python research/fetch_klines.py` | Unduh lilin ke CSV untuk riset |
 | `uv run python research/train_example.py --csv data/BTCUSDT_1h.csv` | Latih model; maksimal 50 percobaan per studi |
+| `uv run python research/compare_rules.py` | Uji 12 aturan tren di lilin 4 jam dan harian |
 | `uv run bot-agent data/BTCUSDT_1h.csv` | Agen riset (memakai API berbayar) |
 
 ## Isi
@@ -42,7 +44,7 @@ komputer sendiri dengan harga nyata, tanpa akun dan tanpa kunci.
 | Path | Isi |
 | --- | --- |
 | `CLAUDE.md` | Aturan proyek yang dibaca Claude Code otomatis |
-| `docs/` | Arsitektur, rencana fase, operasi, deploy, prompt, dependensi |
+| `docs/` | Arsitektur, rencana fase, catatan riset, operasi, deploy, prompt, dependensi |
 | `src/bot_core` | Konfigurasi, RiskGuard, biaya dan pajak, sinyal contoh, backtest sederhana |
 | `src/bot_engine` | Perintah `bot` dan penghubung ke Freqtrade |
 | `src/bot_web` | Dashboard FastAPI: login, grafik, kill switch |

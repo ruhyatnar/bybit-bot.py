@@ -1,0 +1,42 @@
+# Catatan riset strategi
+
+Semua angka sudah dipotong biaya 0,1% per order dan pajak penjualan 1%. Modal simulasi 1.000 USDT dengan risiko
+0,5% per trade. Hasil masa lalu tidak menjamin hasil berikutnya.
+
+**Status 28 Des 2026: belum ada strategi yang terbukti layak untuk uang sungguhan.** Demo memakai `EmaCrossSpot`
+hanya untuk menguji order, stop, dan pemulihan.
+
+## Strategi contoh: EMA 20/50, 1 jam
+
+Backtest Freqtrade 5 Jan 2025 sampai 28 Des 2026: -10,01%, drawdown 10,30%, 40 trade, menang 15%. Kill switch aktif
+2 Jun 2025, jadi hasilnya hanya menggambarkan sekitar 5 bulan. BTC di rentang yang sama: -50,53%.
+
+## Putaran 1: data 2 tahun (28 Des 2024 sampai 4 Agu 2026)
+
+LightGBM 1 jam (50 percobaan) dan 8 aturan EMA/breakout di 1 jam dan 4 jam. Tidak ada yang layak. Satu kali beli lalu
+jual menelan sekitar 1,2%, sedangkan rata-rata hasil kotor per trade jauh lebih kecil atau negatif.
+
+## Putaran 2: data 5 tahun
+
+LightGBM 1 jam (50 percobaan baru): tidak ada yang untung dengan minimal 30 trade.
+
+`research/compare_rules.py`, 12 aturan, 7 Jul 2021 sampai 22 Nov 2025, empat blok waktu. Yang lolos syarat awal:
+
+| Aturan | Hasil tiap blok | Drawdown terbesar | Trade |
+| --- | --- | --- | --- |
+| 4 jam, breakout 100/50 | +0,78% +2,01% +2,91% +2,35% | 2,5% | 30 |
+| 4 jam, EMA 20/100 | +0,32% +6,05% +7,81% -1,48% | 6,3% | 49 |
+| Harian, breakout 20/10 | -0,32% +0,64% +1,98% +0,48% | 2,7% | 25 |
+
+Breakout 100/50 dipilih sebelum uji akhir karena keempat bloknya positif dan drawdown-nya terkecil.
+
+**Uji akhir, sekali, 23 Nov 2025 sampai 28 Des 2026: -0,05%**, drawdown 1,10%, 6 trade, menang 33%. Aturan ini gugur.
+Beli lalu simpan di periode yang sama: -44,37%. Rugi yang kecil terutama karena posisinya kecil dan jarang masuk
+pasar; enam trade terlalu sedikit untuk membuktikan apa pun.
+
+## Untuk riset berikutnya
+
+- Data sampai 28 Des 2026 sudah terpakai. Dua aturan lain yang lolos di atas tidak boleh "diuji akhir" di data yang sama.
+  Ide baru dinilai dengan data setelah tanggal itu, misalnya lewat demo.
+- Sebagian periode uji akhir putaran 2 sudah terlihat di putaran 1, jadi uji itu tidak sepenuhnya buta.
+- Biaya bolak-balik 1,2% membuat strategi yang sering trading sulit bertahan.
