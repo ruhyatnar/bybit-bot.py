@@ -26,7 +26,7 @@ komputer sendiri dengan harga nyata, tanpa akun dan tanpa kunci.
 | `uv run bot check` | Cek konfigurasi dan kunci tanpa menampilkan nilainya |
 | `uv run bot download` | Unduh lilin historis 2 tahun |
 | `uv run bot backtest` | Backtest dengan biaya dan pajak penjualan |
-| `uv run bot compare data/BTCUSDT_1h.csv` | Bandingkan EMA cross dengan beli lalu simpan, pada dua tarif pajak |
+| `uv run bot compare` | Bandingkan strategi di `bot.toml` dengan beli lalu simpan, pada dua tarif pajak |
 | `uv run bot run` | Jalankan bot (demo, dryrun, atau live) |
 | `uv run bot status` | Berjalan atau tidak, laba/rugi, kill switch |
 | `uv run bot kill` | Tutup posisi dan berhenti membuka posisi baru |
@@ -50,7 +50,7 @@ komputer sendiri dengan harga nyata, tanpa akun dan tanpa kunci.
 | `src/bot_web` | Dashboard FastAPI: login, grafik, kill switch |
 | `deploy/` | Layanan systemd; caranya di `docs/OPERASI.md` |
 | `src/bot_agent` | Agen riset Pydantic AI + Claude, hanya bisa backtest |
-| `user_data/strategies` | `EmaCrossSpot` (contoh) dan `LgbmSpot` (riset, ditolak di live); pilih lewat `strategy_name` |
+| `user_data/strategies` | `EmaCrossSpot` (contoh), `BreakoutSpot` (sendiri, 4h) dan `LgbmSpot`; dua terakhir ditolak di live. Pilih lewat `strategy_name` |
 | `research/` | Unduh lilin ke CSV, fitur, walk-forward LightGBM |
 | `tests/` | Tes, termasuk Freqtrade asli melawan server Bybit tiruan |
 

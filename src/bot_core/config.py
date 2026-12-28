@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 import tomllib
-from dataclasses import dataclass, fields
+from dataclasses import MISSING, dataclass, fields
 from enum import StrEnum
 from pathlib import Path
 from typing import Any
@@ -30,9 +30,10 @@ class Mode(StrEnum):
     LIVE = "live"
 
 
-STRATEGIES = ("EmaCrossSpot", "LgbmSpot")
-RESEARCH_STRATEGIES = ("LgbmSpot",)
+STRATEGIES = ("EmaCrossSpot", "BreakoutSpot", "LgbmSpot")
+RESEARCH_STRATEGIES = ("BreakoutSpot", "LgbmSpot")
 """Ditolak di mode live sampai lulus backtest dan 4 minggu demo (docs/BUILD_PLAN.md, Fase 3)."""
+BREAKOUT_TIMEFRAME = "4h"
 
 
 @dataclass(frozen=True, slots=True)
@@ -53,6 +54,10 @@ class StrategyConfig:
     ema_fast: int
     ema_slow: int
     stop_lookback: int
+    breakout_entry: int = 100
+    """BreakoutSpot: beli saat tutup di atas harga tertinggi sekian lilin sebelumnya."""
+    breakout_exit: int = 50
+    """BreakoutSpot: jual dan stop di harga terendah sekian lilin."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -87,12 +92,15 @@ def _section[T](cls: type[T], data: Any, name: str) -> T:
     if not isinstance(data, dict):
         raise ConfigError(f"bagian [{name}] tidak ada di konfigurasi")
     known = {f.name: f.type for f in fields(cls)}  # type: ignore[arg-type]
-    if missing := sorted(known.keys() - data.keys()):
+    required = {f.name for f in fields(cls) if f.default is MISSING}  # type: ignore[arg-type]
+    if missing := sorted(required - data.keys()):
         raise ConfigError(f"[{name}] kurang: {', '.join(missing)}")
     if unknown := sorted(data.keys() - known.keys()):
         raise ConfigError(f"[{name}] tidak dikenal: {', '.join(unknown)}")
     values: dict[str, Any] = {}
     for key, kind in known.items():
+        if key not in data:
+            continue
         raw = data[key]
         is_int = isinstance(raw, int) and not isinstance(raw, bool)
         if kind == "int":
@@ -166,6 +174,14 @@ def _validate(cfg: BotConfig) -> None:
         (0 <= r.sell_tax_rate < 0.05, "sell_tax_rate harus di antara 0 dan 0.05"),
         (0 < s.ema_fast < s.ema_slow <= 400, "butuh 0 < ema_fast < ema_slow <= 400"),
         (1 < s.stop_lookback <= 200, "stop_lookback harus di antara 2 dan 200"),
+        (
+            1 < s.breakout_exit <= s.breakout_entry <= 400,
+            "butuh 1 < breakout_exit <= breakout_entry <= 400",
+        ),
+        (
+            cfg.strategy_name != "BreakoutSpot" or cfg.timeframe == BREAKOUT_TIMEFRAME,
+            f"BreakoutSpot hanya diuji di timeframe {BREAKOUT_TIMEFRAME}",
+        ),
     ]
     for ok, message in checks:
         if not ok:

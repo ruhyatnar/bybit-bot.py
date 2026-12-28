@@ -85,3 +85,22 @@ def candles_ending_in_buy_signal(now_ms: int) -> list[tuple]:
         (first + i * HOUR, r.open, r.high, r.low, r.close, 3.0)
         for i, r in enumerate(df.itertuples())
     ]
+
+
+BREAKOUT = EXAMPLE.replace(
+    'strategy_name = "EmaCrossSpot"', 'strategy_name = "BreakoutSpot"'
+).replace('timeframe = "1h"', 'timeframe = "4h"')
+
+
+def candles_ending_in_breakout(now_ms: int, low: float = 40_000.0) -> list[tuple]:
+    """Datar 150 lilin 4 jam dengan satu jatuhan ke `low`, lalu tutup di atas harga tertinggi.
+
+    `low` 40.000 menaruh stop lebih dari 15% di bawah harga beli. Baris terakhir adalah lilin yang
+    masih berjalan; sinyal ada di lilin tutup sebelumnya.
+    """
+    bar = 4 * HOUR
+    rows = [(50_000.0, 50_005.0, 49_995.0, 50_000.0)] * 150
+    rows[-20] = (50_000.0, 50_005.0, low, 50_000.0)
+    rows += [(50_000.0, 51_005.0, 49_995.0, 51_000.0), (51_000.0, 51_005.0, 50_995.0, 51_000.0)]
+    first = now_ms // bar * bar - (len(rows) - 1) * bar
+    return [(first + i * bar, *r, 3.0) for i, r in enumerate(rows)]

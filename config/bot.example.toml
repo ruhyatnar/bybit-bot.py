@@ -6,13 +6,17 @@
 mode = "demo"
 symbol = "BTCUSDT"
 timeframe = "1h"
-strategy_name = "EmaCrossSpot"   # atau "LgbmSpot": strategi riset, butuh models/lgbm.txt, tidak bisa live
+# atau "BreakoutSpot" (strategi sendiri, 4h) / "LgbmSpot" (butuh models/lgbm.txt); dua ini tidak bisa live
+strategy_name = "EmaCrossSpot"
 capital_usdt = 1000.0       # modal yang boleh dipakai bot, walau saldo akun lebih besar
 
 [strategy]                  # CONTOH untuk menguji alur, bukan strategi yang terbukti untung
 ema_fast = 20
 ema_slow = 50
 stop_lookback = 10          # stop = harga terendah 10 lilin terakhir
+# Hanya untuk strategy_name = "BreakoutSpot" (wajib timeframe = "4h", tidak bisa live). Lihat docs/FASE1.md.
+breakout_entry = 100        # beli saat tutup di atas harga tertinggi 100 lilin sebelumnya
+breakout_exit = 50          # jual dan stop di harga terendah 50 lilin
 
 [risk]
 risk_per_trade = 0.005      # 0,5% saldo per trade
