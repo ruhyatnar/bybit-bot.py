@@ -50,3 +50,8 @@ Isi bagian "Catatan kejadian" setiap kali kondisi berubah (order, stop, restart,
   di `127.0.0.1:8081`. Posisi terbuka 0, laba/rugi 0,00, kill switch mati. Pengujian lokal: halaman UI
   terbuka (200), endpoint API tanpa login ditolak (401), port hanya di 127.0.0.1. Login dengan kata sandi
   belum diuji dari sisi bot, karena kata sandi ada di `.env` dan tidak dibaca oleh pengujian ini.
+- 28 Des 2026, 21:47 WIB: bot demo pindah ke `TrendSpot` dengan `pair_mode = "trending"` (kode `6d6036c`).
+  Sebelum itu, filter kenaikan harian `min_value 0` membuat whitelist kosong saat pasar turun; batas bawah
+  dihapus, batas atas 25% dipertahankan. Whitelist sekarang 7 pair (contoh: BTC, SOL, HYPE, AAVE, PUMP).
+  Posisi terbuka 0. FreqUI dihapus dari kode dan file UI-nya. `bot-web` jadi satu-satunya dashboard.
+  Pengamatan awal: bot hidup dan heartbeat normal; order pertama belum ada.
