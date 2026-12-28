@@ -158,6 +158,13 @@ def test_candles_come_from_bot_file(client, tmp_path):
     assert client.get("/api/candles").json() == {"candles": rows}
 
 
+def test_candle_line_labels_follow_the_strategy(client, tmp_path):
+    rows = [[1_700_000_000, 1, 2, 0.5, 1.5, 1.8, 0.7]]
+    data = {"candles": rows, "lines": ["Batas beli", "Batas jual"]}
+    write_json(chart_path(tmp_path, "demo"), data)
+    assert client.get("/api/candles").json() == data
+
+
 # --- Kill switch ---
 
 

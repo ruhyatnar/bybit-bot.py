@@ -1,4 +1,4 @@
-"""Indikator dan sinyal CONTOH. Dipakai bersama oleh strategi Freqtrade dan backtest sederhana."""
+"""Indikator dan sinyal. Dipakai bersama oleh strategi Freqtrade dan backtest sederhana."""
 
 from __future__ import annotations
 
@@ -33,11 +33,15 @@ def add_signals(df: pd.DataFrame, cfg: StrategyConfig) -> pd.DataFrame:
 
 def add_breakout_signals(df: pd.DataFrame, entry: int, exit_: int) -> pd.DataFrame:
     """Beli saat tutup di atas harga tertinggi `entry` lilin sebelumnya; jual saat tutup di bawah
-    harga terendah `exit_` lilin sebelumnya. Keluarga kedua untuk riset, bukan untuk bot.
+    harga terendah `exit_` lilin sebelumnya. Dipakai BreakoutSpot, backtest sederhana, dan riset.
+
+    Stop = harga terendah `exit_` lilin sampai lilin sinyal.
     """
     df = df.copy()
-    above = df["close"] > df["high"].rolling(entry).max().shift(1)
-    below = df["close"] < df["low"].rolling(exit_).min().shift(1)
+    df["channel_high"] = df["high"].rolling(entry).max().shift(1)
+    df["channel_low"] = df["low"].rolling(exit_).min().shift(1)
+    above = df["close"] > df["channel_high"]
+    below = df["close"] < df["channel_low"]
     df["cross_up"] = above & ~above.shift(1, fill_value=False)
     df["cross_down"] = below
     df["stop_low"] = df["low"].rolling(exit_).min()

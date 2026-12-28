@@ -8,7 +8,7 @@ Bybit V5 (api-demo.bybit.com untuk demo, api.bybit.com untuk live)
    │  WebSocket + REST lewat CCXT: lilin, harga, saldo, order
    ▼
 Freqtrade (proses `bot run`)
-   ├─ lilin yang sudah tutup → EmaCrossSpot (bot_core.signals) atau LgbmSpot (models/)
+   ├─ lilin yang sudah tutup → EmaCrossSpot/BreakoutSpot (bot_core.signals) atau LgbmSpot (models/)
    ├─ sinyal beli → TradingGuard: kill switch, rugi harian, data basi, ukuran posisi → order
    ├─ stop dan keluar dijaga bot tiap ±5 detik
    └─ SQLite: order dan trade          data/state.<mode>.json: batas rugi, kill switch, detak jantung

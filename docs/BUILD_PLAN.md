@@ -17,21 +17,22 @@ Prompt untuk memulai tiap fase di Claude Code ada di `docs/PROMPTS.md`.
 ## Fase 1 — Backtest dan strategi sendiri
 
 Strategi contoh, ukuran posisi, stop, dan kill switch sudah ada dan teruji. Fase ini mengganti contoh dengan
-ide sendiri.
+ide sendiri. Laporan lengkap: `docs/FASE1.md`.
 
 - [x] `uv run bot download` lalu `uv run bot backtest`; simpan hasil contoh sebagai pembanding. Hasil 5 Jan 2025
       sampai 28 Des 2026: -10,01%, drawdown 10,30%, 40 trade, menang 15%. Kill switch aktif 2 Jun 2025.
-- [ ] Strategi sendiri: rumus sinyal di `bot_core/signals.py`, dipakai strategi Freqtrade dan backtest sederhana.
-      Belum ada yang layak; calon terbaik gugur di uji akhir (`docs/RISET.md`).
+- [x] Strategi sendiri: rumus sinyal di `bot_core/signals.py`, dipakai strategi Freqtrade dan backtest sederhana.
+      (`BreakoutSpot`, penembusan 100/50 lilin 4 jam. Aturan ini **gugur di uji akhir** (`docs/RISET.md`):
+      dipasang untuk melengkapi jalur Fase 1, bukan strategi yang layak dipakai.)
 - [x] Tes sinyal: tidak melihat masa depan, dan stop selalu di bawah harga beli.
 - [x] Alat cek kebocoran data Freqtrade bersih (jalankan `bot backtest` dulu, supaya file konfigurasinya ada):
       `uv run freqtrade lookahead-analysis --config data/freqtrade.dryrun.json --strategy EmaCrossSpot` dan perintah
       yang sama dengan `recursive-analysis`. Tambahkan `--timerange`; lookahead butuh minimal 10 trade di
-      rentang itu. (`EmaCrossSpot` bersih pada data sungguhan; `LgbmSpot` baru pada data tiruan.)
-- [x] Bandingkan dengan beli lalu simpan, dan dengan `sell_tax_rate` 1% serta 0,21%: `uv run bot compare data/BTCUSDT_1h.csv`
+      rentang itu. (`EmaCrossSpot` dan `BreakoutSpot` bersih pada data sungguhan; `LgbmSpot` baru pada data tiruan.)
+- [x] Bandingkan dengan beli lalu simpan, dan dengan `sell_tax_rate` 1% serta 0,21%: `uv run bot compare`
       (CSV dari `research/fetch_klines.py`).
 - Syarat lulus: semua tes hijau; backtest 2 tahun menghasilkan laporan (hasil, drawdown, jumlah trade,
-  persentase menang) setelah biaya dan pajak.
+  persentase menang) setelah biaya dan pajak. **Tercapai 28 Des 2026.**
 
 ## Fase 2 — Demo, dashboard, dan pemantauan
 

@@ -12,6 +12,7 @@ import time
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 from urllib.parse import urlsplit
 
 import uvicorn
@@ -215,11 +216,11 @@ def create_app(root: Path, cfg: BotConfig, mode: Mode, password: str) -> FastAPI
         return read_closed_trades(db_path(root, mode), tax)[:TRADES_SHOWN]
 
     @api.get("/candles")
-    def candles() -> dict[str, list[list[float]]]:
-        """Lilin strategi: [detik UTC, open, high, low, close, EMA cepat, EMA lambat]."""
+    def candles() -> dict[str, list[Any]]:
+        """Lilin strategi: [detik UTC, open, high, low, close, garis 1, garis 2] dan label garis."""
         try:
             raw = json.loads(chart_path(root, mode).read_text(encoding="utf-8"))
-            return {"candles": raw["candles"]}
+            return {key: raw[key] for key in ("candles", "lines") if key in raw or key == "candles"}
         except FileNotFoundError:
             return {"candles": []}
         except (ValueError, KeyError, TypeError) as e:

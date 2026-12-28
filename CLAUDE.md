@@ -33,7 +33,8 @@ bahasa Indonesia; jawab dan tulis komentar kode dalam bahasa Indonesia.
 - `src/bot_engine` — `cli` (perintah `bot`), `ftconfig` (konfigurasi Freqtrade tanpa rahasia), `guard`
   (`TradingGuard`), `strategy` (`GuardedSpotStrategy`: semua callback risiko), `ft` (menjalankan Freqtrade), `watch` (peringatan detak jantung dan cadangan).
 - `user_data/strategies/` — hanya sinyal masuk dan keluar, dipilih lewat `strategy_name`. `EmaCrossSpot` memakai
-  `bot_core.signals` yang sama dengan backtest sederhana. `LgbmSpot` memuat `models/lgbm.txt` dan hanya untuk riset:
+  `bot_core.signals` yang sama dengan backtest sederhana. `BreakoutSpot` (penembusan 100/50, hanya 4h, ditolak di
+  live; lihat `docs/FASE1.md`) juga. `LgbmSpot` memuat `models/lgbm.txt` dan hanya untuk riset:
   ditolak di live.
 - `src/bot_web` — FastAPI dengan login, hanya di 127.0.0.1. Hanya membaca `data/`; satu-satunya yang ditulis adalah
   file kill switch. Baca `docs/DESIGN.md` sebelum mengubah tampilannya.

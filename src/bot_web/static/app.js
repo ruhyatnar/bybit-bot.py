@@ -165,7 +165,8 @@ function chartOptions() {
   };
 }
 
-const price = {chart: null, candles: [], bars: NARROW ? 72 : 200, lines: [], signature: ''};
+const price = {chart: null, candles: [], bars: NARROW ? 72 : 200, lines: [], signature: '',
+  labels: ['EMA cepat', 'EMA lambat']};
 const result = {chart: null, signature: ''};
 
 function priceColors() {
@@ -200,7 +201,7 @@ function showLegend(candle = price.candles.at(-1)) {
     element('strong', dateTime(new Date(time * 1000))),
     element('span', `Buka ${number(open)}`), element('span', `Tertinggi ${number(high)}`),
     element('span', `Terendah ${number(low)}`), element('span', `Tutup ${number(close)}`),
-    ema(fast, 'EMA cepat', 'key'), ema(slow, 'EMA lambat', 'key slow'),
+    ema(fast, price.labels[0], 'key'), ema(slow, price.labels[1], 'key slow'),
   );
 }
 
@@ -360,6 +361,7 @@ async function refresh() {
   }
   if (!current) return;
   const closed = trades.status === 'fulfilled' ? trades.value : null;
+  if (candles.status === 'fulfilled') price.labels = candles.value.lines ?? price.labels;
   if (candles.status === 'fulfilled') showPrice(candles.value.candles, current.positions, closed ?? shownTrades);
   else if (!price.chart) setText('price-empty', reason(candles.reason));
   if (closed) { showResults(closed, current.realized); showTable(closed); }

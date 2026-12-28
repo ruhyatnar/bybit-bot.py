@@ -18,7 +18,7 @@ from bot_core.config import ConfigError, LiveNotEnabledError, Mode, parse_config
 from bot_core.costs import buy_cost, freqtrade_fee, sell_proceeds
 from bot_core.risk import RiskGuard
 from bot_core.signals import add_breakout_signals, add_signals
-from helpers import EXAMPLE, random_walk
+from helpers import BREAKOUT, EXAMPLE, random_walk
 
 CFG = parse_config(EXAMPLE)
 NO_TAX = replace(CFG.risk, sell_tax_rate=0.0)
@@ -210,3 +210,53 @@ def test_read_csv_and_holdout(tmp_path):
     df.drop(columns="low").to_csv(path, index=False)
     with pytest.raises(ValueError, match="low"):
         read_csv(path)
+
+
+# --- Strategi sendiri: penembusan 100/50 lilin 4 jam ---
+
+
+def test_config_without_breakout_keys_keeps_loading():
+    """config/bot.toml lama (tanpa kunci baru) harus tetap terbaca saat bot di-restart."""
+    old = "\n".join(x for x in EXAMPLE.splitlines() if not x.startswith("breakout_"))
+    strategy = parse_config(old).strategy
+    assert (strategy.breakout_entry, strategy.breakout_exit) == (100, 50)
+
+
+def test_breakout_periods_come_from_config():
+    text = EXAMPLE.replace("breakout_entry = 100", "breakout_entry = 55")
+    text = text.replace("breakout_exit = 50", "breakout_exit = 20")
+    strategy = parse_config(text).strategy
+    assert (strategy.breakout_entry, strategy.breakout_exit) == (55, 20)
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        ("breakout_entry = 100", "breakout_entry = 40"),  # lebih kecil dari exit
+        ("breakout_entry = 100", "breakout_entry = 401"),
+        ("breakout_exit = 50", "breakout_exit = 1"),
+        ("breakout_exit = 50", "breakout_exit = 2.5"),
+    ],
+)
+def test_rejects_bad_breakout_periods(old, new):
+    assert old in EXAMPLE
+    with pytest.raises(ConfigError):
+        parse_config(EXAMPLE.replace(old, new))
+
+
+def test_breakout_strategy_is_only_tested_on_4h():
+    with pytest.raises(ConfigError, match="4h"):
+        parse_config(BREAKOUT.replace('timeframe = "4h"', 'timeframe = "1h"'))
+
+
+def test_breakout_strategy_cannot_go_live():
+    cfg = parse_config(BREAKOUT.replace('mode = "demo"', 'mode = "live"'))
+    with pytest.raises(ConfigError, match="riset"):
+        cfg.effective_mode("true")
+
+
+def test_breakout_channel_uses_only_earlier_candles():
+    df = random_walk(400)
+    out = add_breakout_signals(df, 100, 50)
+    assert out["channel_high"].iloc[300] == df["high"].iloc[200:300].max()
+    assert out["channel_low"].iloc[300] == df["low"].iloc[250:300].min()

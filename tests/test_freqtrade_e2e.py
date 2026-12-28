@@ -10,6 +10,7 @@ from dataclasses import replace
 from datetime import timedelta
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 import pytest
 from freqtrade.commands import Arguments
@@ -26,10 +27,18 @@ from bot_core.costs import freqtrade_fee
 from bot_core.features import FEATURES, HORIZON
 from bot_core.journal import read_closed_trades, read_open_trades
 from bot_core.model import ModelInfo, model_path, save_model
+from bot_core.signals import add_breakout_signals
 from bot_core.state import chart_path, db_path, kill_path, load_state, state_path
 from bot_engine.ftconfig import build_config
 from fake_bybit import FakeBybit, now_ms
-from helpers import EXAMPLE, candles_ending_in_buy_signal, make_project, random_walk
+from helpers import (
+    BREAKOUT,
+    EXAMPLE,
+    candles_ending_in_breakout,
+    candles_ending_in_buy_signal,
+    make_project,
+    random_walk,
+)
 
 CFG = parse_config(EXAMPLE)
 
@@ -46,6 +55,13 @@ def ft_config(
     command = "trade" if runmode is RunMode.LIVE else "backtesting"
     args = Arguments([command, "--config", str(path)]).get_parsed_arg()
     return Configuration(args, runmode).get_config()
+
+
+@pytest.fixture(autouse=True)
+def restore_database_mode():
+    """Backtest mematikan database Freqtrade secara global; kembalikan untuk tes berikutnya."""
+    yield
+    Backtesting.cleanup()
 
 
 @pytest.fixture
@@ -230,3 +246,71 @@ def test_backtest_counts_fee_and_sell_tax(root):
     expected = trades["close_rate"] * 0.989 / (trades["open_rate"] * 1.001) - 1
     assert trades["profit_ratio"].to_numpy() == pytest.approx(expected.to_numpy(), abs=1e-6)
     assert (trades["stake_amount"] <= 950).all()
+
+
+# --- Strategi sendiri: penembusan 4 jam ---
+
+
+def use_breakout(root: Path):
+    (root / "config" / "bot.toml").write_text(BREAKOUT, encoding="utf-8")
+    return parse_config(BREAKOUT)
+
+
+def test_breakout_entry_keeps_a_stop_wider_than_15_percent(root):
+    cfg = use_breakout(root)
+    with FakeBybit(candles_ending_in_breakout(now_ms())) as fake:
+        bot = start_bot(root, fake, cfg)
+        bot.strategy.ignore_buying_expired_candle_after = 0  # tes berjalan di jam berapa pun
+        loop(bot, 2)
+        assert [o["side"] for o in fake.orders] == ["Buy"]
+        trade = Trade.get_trades_proxy(is_open=True)[0]
+        per_unit = fake.price - 40_000 + fake.price * (0.002 + 0.01)
+        assert trade.amount * per_unit == pytest.approx(5.0, rel=0.02)
+        assert trade.stop_loss == pytest.approx(40_000, rel=1e-3)
+        chart = json.loads(chart_path(root, "demo").read_text())
+        assert chart["lines"] == ["Batas beli", "Batas jual"]
+        assert chart["candles"][-1][5:] == [50_005.0, 40_000.0]
+
+        fake.price = 43_000.0  # turun 16%: stop -15% bawaan tidak boleh ikut campur
+        loop(bot, 2)
+        assert len(fake.orders) == 1
+        fake.price = 39_900.0
+        loop(bot, 3)
+        assert [o["side"] for o in fake.orders] == ["Buy", "Sell"]
+
+
+def test_breakout_ignores_a_signal_older_than_15_minutes(root):
+    cfg = use_breakout(root)
+    with FakeBybit(candles_ending_in_breakout(now_ms())) as fake:
+        strategy = start_bot(root, fake, cfg).strategy
+        opened = pd.Timestamp("2026-01-01T00:00Z").to_pydatetime()
+        closed = opened + timedelta(hours=4)
+        for late, expired in ((600, False), (1200, True)):
+            now = closed + timedelta(seconds=late)
+            assert strategy.ignore_expired_candle(opened, now, 14_400, True) is expired
+
+
+def test_breakout_backtest_trades_the_signals_from_bot_core(root):
+    cfg = use_breakout(root)
+    df = random_walk(4000)
+    df["ts"] = df["ts"].iloc[0] // 14_400_000 * 14_400_000 + np.arange(len(df)) * 14_400_000
+    data = df.rename(columns={"ts": "date"}).assign(
+        date=pd.to_datetime(df["ts"], unit="ms", utc=True).astype("datetime64[ms, UTC]")
+    )
+    folder = root / "user_data" / "data" / "bybit"
+    folder.mkdir(parents=True)
+    data.to_feather(folder / "BTC_USDT-4h.feather")
+    with FakeBybit(list(df.itertuples(index=False, name=None))) as fake:
+        config = ft_config(root, fake, Mode.DRYRUN, RunMode.BACKTEST, cfg, export="none")
+        backtest = Backtesting(config)
+        backtest.start()
+        trades = backtest.all_bt_content["BreakoutSpot"]["results"]
+    signals = add_breakout_signals(df, 100, 50)
+    signals.index = data["date"]
+    step = pd.Timedelta(hours=4)
+    assert len(trades) > 3
+    # Beli di open lilin sesudah sinyal; jual-sinyal juga di open lilin sesudah sinyal keluar.
+    assert all(signals.loc[t - step, "cross_up"] for t in trades["open_date"])
+    by_signal = trades[trades["exit_reason"] == "exit_signal"]
+    assert len(by_signal) > 0
+    assert all(signals.loc[t - step, "cross_down"] for t in by_signal["close_date"])

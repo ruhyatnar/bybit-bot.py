@@ -15,7 +15,7 @@ from bot_core.state import BotState, StateError, load_state, state_path
 from bot_engine import cli
 from bot_engine.ftconfig import build_config, child_env
 from bot_engine.guard import TradingGuard, assert_run_allowed, pnl_after_tax
-from helpers import EXAMPLE, ROOT, make_project, random_walk
+from helpers import BREAKOUT, EXAMPLE, ROOT, make_project, random_walk
 
 CFG = parse_config(EXAMPLE)
 LIVE = EXAMPLE.replace('mode = "demo"', 'mode = "live"')
@@ -262,6 +262,31 @@ def test_compare_uses_both_tax_rates_and_locks_holdout(project, tmp_path, capsys
     assert out.count("beli lalu simpan, pajak") == 2 and "pajak 0.21%" in out
     assert "400 lilin terakhir" in out
     assert cli.main(["compare", "tidak-ada.csv"]) == 2
+
+
+def test_compare_follows_configured_strategy_and_timeframe(project, capsys):
+    root, _ = project(BREAKOUT)
+    bars = random_walk(2000)
+    bars["ts"] = bars["ts"].iloc[0] + (bars["ts"] - bars["ts"].iloc[0]) * 4
+    bars.to_csv(root / "data" / "BTCUSDT_4h.csv", index=False)
+    assert cli.main(["compare"]) == 0
+    out = capsys.readouterr().out
+    assert "BTCUSDT 4h" in out and out.count("breakout 100/50, pajak") == 2
+    assert "EMA" not in out
+
+
+def test_compare_refuses_csv_with_another_timeframe(project, tmp_path, capsys):
+    project(BREAKOUT)
+    csv = tmp_path / "x.csv"
+    random_walk(2000).to_csv(csv, index=False)  # lilin 1 jam
+    assert cli.main(["compare", str(csv)]) == 2
+    assert "4h" in capsys.readouterr().err
+
+
+def test_compare_refuses_strategy_without_a_simple_backtest(project, capsys):
+    project(EXAMPLE.replace('strategy_name = "EmaCrossSpot"', 'strategy_name = "LgbmSpot"'))
+    assert cli.main(["compare"]) == 2
+    assert "LgbmSpot" in capsys.readouterr().err
 
 
 def test_watch_and_backup_commands(project, capsys):

@@ -30,11 +30,15 @@ class GuardedSpotStrategy(IStrategy):
     timeframe = "1h"
     can_short = False
     minimal_roi = {"0": 100}  # praktis mati; keluar lewat sinyal, stop, atau kill switch
-    stoploss = -0.15  # batas terluar; stop sebenarnya dari custom_stoploss
+    # Cadangan jika custom_stoploss gagal. Setelah order terisi, custom_stoploss boleh memasang
+    # stop yang lebih jauh dari ini; ukuran posisi sudah dihitung dari jarak stop yang sebenarnya.
+    stoploss = -0.15
     use_custom_stoploss = True
     use_exit_signal = True
     exit_profit_only = False
     process_only_new_candles = True
+    # Dua garis untuk dashboard: (kolom, label).
+    chart_lines = (("ema_fast", "EMA cepat"), ("ema_slow", "EMA lambat"))
 
     def __init__(self, config: dict[str, Any]) -> None:
         super().__init__(config)
@@ -55,12 +59,19 @@ class GuardedSpotStrategy(IStrategy):
         self._chart_file = chart_path(root, self.bot_cfg.mode)
         self.tax_in_fee = bool(config.get("dry_run", True))
         self.trading = trading
-        self.startup_candle_count = self.bot_cfg.strategy.ema_slow * 4
+        self.startup_candle_count = self.warmup_candles()
         self._stops: dict[int, float] = {}
         self._kill_sent = False
 
+    def add_signal_columns(self, dataframe: DataFrame) -> DataFrame:
+        """Kolom cross_up, cross_down, stop_low, dan kolom garis grafik."""
+        return add_signals(dataframe, self.bot_cfg.strategy)
+
+    def warmup_candles(self) -> int:
+        return self.bot_cfg.strategy.ema_slow * 4
+
     def populate_indicators(self, dataframe: DataFrame, metadata: dict[str, Any]) -> DataFrame:
-        dataframe = add_signals(dataframe, self.bot_cfg.strategy)
+        dataframe = self.add_signal_columns(dataframe)
         if self.trading:
             self._publish_chart(dataframe)
         return dataframe
@@ -68,12 +79,14 @@ class GuardedSpotStrategy(IStrategy):
     def _publish_chart(self, df: DataFrame) -> None:
         """Tulis lilin strategi untuk dashboard. Gagal menulis tidak mengubah trading."""
         try:
-            columns = ["open", "high", "low", "close", "ema_fast", "ema_slow"]
-            last = df.tail(CHART_CANDLES)
+            lines = [column for column, _ in self.chart_lines]
+            columns = ["open", "high", "low", "close", *lines]
+            last = df.dropna(subset=lines).tail(CHART_CANDLES)  # NaN bukan JSON yang sah
             times = [int(d.timestamp()) for d in last["date"]]
             rows = last[columns].astype(float).to_numpy().tolist()
             candles = [[t, *row] for t, row in zip(times, rows, strict=True)]
-            write_json(self._chart_file, {"candles": candles})
+            labels = [label for _, label in self.chart_lines]
+            write_json(self._chart_file, {"candles": candles, "lines": labels})
         except Exception:
             logger.exception("Data grafik untuk dashboard gagal ditulis")
 

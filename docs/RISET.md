@@ -34,6 +34,9 @@ Breakout 100/50 dipilih sebelum uji akhir karena keempat bloknya positif dan dra
 Beli lalu simpan di periode yang sama: -44,37%. Rugi yang kecil terutama karena posisinya kecil dan jarang masuk
 pasar; enam trade terlalu sedikit untuk membuktikan apa pun.
 
+Aturan yang gugur ini tetap dipasang sebagai `BreakoutSpot` (ditolak di live) supaya jalur Fase 1 lengkap: sinyal
+sendiri, backtest, dan laporan (`docs/FASE1.md`). Itu tidak mengubah kesimpulan di atas.
+
 ## Untuk riset berikutnya
 
 - Data sampai 28 Des 2026 sudah terpakai. Dua aturan lain yang lolos di atas tidak boleh "diuji akhir" di data yang sama.
