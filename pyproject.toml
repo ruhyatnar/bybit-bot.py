@@ -39,6 +39,13 @@ testpaths = ["tests"]
 pythonpath = ["research", "tests"]
 filterwarnings = ["ignore::DeprecationWarning"]
 
+# Untuk language server di editor dan Claude Code (plugin pyright-lsp). Pemeriksa wajib tetap mypy.
+[tool.pyright]
+venvPath = "."
+venv = ".venv"
+include = ["src", "research", "tests", "user_data/strategies"]
+extraPaths = ["src", "research", "tests"]
+
 [tool.ruff]
 line-length = 100
 target-version = "py312"
