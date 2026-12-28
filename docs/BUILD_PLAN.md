@@ -6,33 +6,34 @@ Prompt untuk memulai tiap fase di Claude Code ada di `docs/PROMPTS.md`.
 ## Fase 0 — Persiapan (dikerjakan pemilik)
 
 - [ ] Semua dependensi wajib terpasang; `scripts/check-deps` lolos.
-- [ ] `uv sync` dan `uv run pytest` lolos.
-- [ ] `cp config/bot.example.toml config/bot.toml` dan `cp .env.example .env`.
+- [x] `uv sync` dan `uv run pytest` lolos (VPS, 28 Des 2026).
+- [x] `cp config/bot.example.toml config/bot.toml` dan `cp .env.example .env`.
 - [ ] Akun Bybit global lolos KYC dari Indonesia (belum terverifikasi). Selama menunggu, pakai `mode = "dryrun"`.
 - [ ] Kunci API **demo** dibuat sendiri (Read-Write, hanya Spot Trade, tanpa Withdraw/Transfer, diikat IP),
-      lalu diisi ke `.env`.
-- Syarat lulus: `uv run bot check` menulis "siap jalan".
+      lalu diisi ke `.env`. (Sudah terisi dan diterima Bybit; izin dan ikatan IP belum dicek pemilik.)
+- Syarat lulus: `uv run bot check` menulis "siap jalan". **Tercapai 28 Des 2026, mode demo.**
 
 ## Fase 1 — Backtest dan strategi sendiri
 
 Strategi contoh, ukuran posisi, stop, dan kill switch sudah ada dan teruji. Fase ini mengganti contoh dengan
 ide sendiri.
 
-- [ ] `uv run bot download` lalu `uv run bot backtest`; simpan hasil contoh sebagai pembanding.
+- [x] `uv run bot download` lalu `uv run bot backtest`; simpan hasil contoh sebagai pembanding. Hasil 5 Jan 2025
+      sampai 28 Des 2026: -10,01%, drawdown 10,30%, 40 trade, menang 15%. Kill switch aktif 2 Jun 2025.
 - [ ] Strategi sendiri: rumus sinyal di `bot_core/signals.py`, dipakai strategi Freqtrade dan backtest sederhana.
 - [x] Tes sinyal: tidak melihat masa depan, dan stop selalu di bawah harga beli.
-- [ ] Alat cek kebocoran data Freqtrade bersih (jalankan `bot backtest` dulu, supaya file konfigurasinya ada):
+- [x] Alat cek kebocoran data Freqtrade bersih (jalankan `bot backtest` dulu, supaya file konfigurasinya ada):
       `uv run freqtrade lookahead-analysis --config data/freqtrade.dryrun.json --strategy EmaCrossSpot` dan perintah
       yang sama dengan `recursive-analysis`. Tambahkan `--timerange`; lookahead butuh minimal 10 trade di
-      rentang itu. (Kedua strategi sudah bersih pada data tiruan; ulangi dengan data sungguhan.)
-- [ ] Bandingkan dengan beli lalu simpan, dan dengan `sell_tax_rate` 1% serta 0,21%: `uv run bot compare data/BTCUSDT_1h.csv`
+      rentang itu. (`EmaCrossSpot` bersih pada data sungguhan; `LgbmSpot` baru pada data tiruan.)
+- [x] Bandingkan dengan beli lalu simpan, dan dengan `sell_tax_rate` 1% serta 0,21%: `uv run bot compare data/BTCUSDT_1h.csv`
       (CSV dari `research/fetch_klines.py`).
 - Syarat lulus: semua tes hijau; backtest 2 tahun menghasilkan laporan (hasil, drawdown, jumlah trade,
   persentase menang) setelah biaya dan pajak.
 
 ## Fase 2 — Demo, dashboard, dan pemantauan
 
-- [ ] `uv run bot run` di mode demo; periksa order pertama di halaman Demo Trading Bybit.
+- [ ] `uv run bot run` di mode demo (berjalan di VPS sejak 28 Des 2026, belum ada order); periksa order pertama di halaman Demo Trading Bybit.
 - [ ] FreqUI: isi `FREQUI_PASSWORD`, jalankan `uv run freqtrade install-ui`, buka http://127.0.0.1:8081.
 - [x] `bot-web`: login, grafik harga dan posisi (TradingView Lightweight Charts), laba/rugi setelah pajak, tombol
       kill switch dengan konfirmasi. Tetap hanya di 127.0.0.1; dari ponsel lewat Tailscale.
