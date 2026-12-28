@@ -16,10 +16,11 @@ from pandas import DataFrame
 from bot_core.config import TIMEFRAME_SECONDS
 from bot_core.env import load_project
 from bot_core.signals import add_signals
-from bot_core.state import kill_path, state_path
+from bot_core.state import chart_path, kill_path, state_path, write_json
 from bot_engine.guard import TradingGuard, assert_run_allowed, pnl_after_tax
 
 logger = logging.getLogger("bot.strategy")
+CHART_CANDLES = 500
 
 
 class EmaCrossSpot(IStrategy):
@@ -48,6 +49,7 @@ class EmaCrossSpot(IStrategy):
             )
         except Exception as e:
             raise OperationalException(str(e)) from e
+        self._chart_file = chart_path(root, self.bot_cfg.mode)
         self.tax_in_fee = bool(config.get("dry_run", True))
         self.trading = trading
         self.startup_candle_count = self.bot_cfg.strategy.ema_slow * 4
@@ -57,7 +59,22 @@ class EmaCrossSpot(IStrategy):
     # --- Sinyal ---
 
     def populate_indicators(self, dataframe: DataFrame, metadata: dict) -> DataFrame:
-        return add_signals(dataframe, self.bot_cfg.strategy)
+        dataframe = add_signals(dataframe, self.bot_cfg.strategy)
+        if self.trading:
+            self._publish_chart(dataframe)
+        return dataframe
+
+    def _publish_chart(self, df: DataFrame) -> None:
+        """Tulis lilin strategi untuk dashboard. Gagal menulis tidak mengubah trading."""
+        try:
+            columns = ["open", "high", "low", "close", "ema_fast", "ema_slow"]
+            last = df.tail(CHART_CANDLES)
+            times = [int(d.timestamp()) for d in last["date"]]
+            rows = last[columns].astype(float).to_numpy().tolist()
+            candles = [[t, *row] for t, row in zip(times, rows, strict=True)]
+            write_json(self._chart_file, {"candles": candles})
+        except Exception:
+            logger.exception("Data grafik untuk dashboard gagal ditulis")
 
     def populate_entry_trend(self, dataframe: DataFrame, metadata: dict) -> DataFrame:
         dataframe.loc[dataframe["cross_up"] & (dataframe["volume"] > 0), "enter_long"] = 1

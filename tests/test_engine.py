@@ -25,7 +25,7 @@ LIVE_KEYS = "BYBIT_API_KEY=rahasia-live-1\nBYBIT_API_SECRET=rahasia-live-2\n"
 
 @pytest.fixture
 def project(tmp_path, monkeypatch):
-    """Buat proyek sementara; subprocess Freqtrade diganti perekam."""
+    """Buat proyek sementara; proses Freqtrade diganti perekam."""
     calls = []
 
     def make(config=EXAMPLE, env=""):
@@ -35,11 +35,15 @@ def project(tmp_path, monkeypatch):
             monkeypatch.delenv(name.split("=")[0], raising=False)
         return root, calls
 
-    def fake_run(command, cwd, env):
+    def fake_child(command, cwd, env):
         calls.append((command, env))
-        return subprocess.CompletedProcess(command, 0)
+        return 0
 
-    monkeypatch.setattr(cli.subprocess, "run", fake_run)
+    def no_process(*args, **kwargs):
+        pytest.fail("tes ini tidak boleh menjalankan proses sungguhan")
+
+    monkeypatch.setattr(cli, "_run_child", fake_child)
+    monkeypatch.setattr(cli.subprocess, "Popen", no_process)
     return make
 
 
@@ -246,3 +250,25 @@ def test_freqtrade_process_ends_when_it_cannot_start(tmp_path):
         timeout=60,
     )
     assert done.returncode != 0
+
+
+def test_watch_and_backup_commands(project, capsys):
+    root, calls = project(EXAMPLE, DEMO_KEYS)
+    assert cli.main(["watch", "--once"]) == 0
+    assert cli.main(["backup"]) == 0
+    assert len(list((root / "backups").glob("*.zip"))) == 1
+    out = capsys.readouterr()
+    assert "Telegram belum diisi" in out.out and "rahasia" not in out.out + out.err
+    assert calls == []
+
+
+def test_systemd_units_run_existing_commands():
+    units = {p.name: p.read_text(encoding="utf-8") for p in (ROOT / "deploy").glob("*.service")}
+    assert sorted(units) == [
+        "bybit-bot-watch.service",
+        "bybit-bot-web.service",
+        "bybit-bot.service",
+    ]
+    for text in units.values():
+        assert "Restart=always" in text and "LIVE_TRADING_ENABLED" not in text
+        assert "resume" not in text and "kill" not in text.replace("KillMode", "")

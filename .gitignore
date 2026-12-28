@@ -4,6 +4,7 @@
 config/bot.toml
 data/*
 !data/.gitkeep
+backups/
 models/*
 !models/.gitkeep
 user_data/*

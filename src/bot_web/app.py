@@ -1,24 +1,63 @@
-"""Server FastAPI yang hanya membaca: status bot dan hasil trade setelah biaya dan pajak.
+"""Dashboard FastAPI: membaca data/, dan satu-satunya yang ditulis adalah file kill switch.
 
-Tidak memegang kunci API dan tidak bisa mengirim order.
+Tidak memuat kunci Bybit dan tidak bisa mengirim order. Kill switch tidak bisa dimatikan dari sini.
 """
 
 from __future__ import annotations
 
+import json
+import math
 import sqlite3
-from contextlib import closing
+import time
+from collections.abc import Awaitable, Callable
+from datetime import UTC, datetime
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import uvicorn
-from fastapi import FastAPI, HTTPException
-from fastapi.responses import HTMLResponse
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request, Response
+from fastapi.responses import FileResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from bot_core.config import BotConfig, ConfigError, Mode
-from bot_core.env import load_project
-from bot_core.state import StateError, db_path, kill_path, load_state, state_path
+from bot_core.config import BotConfig, ConfigError, Mode, load_config
+from bot_core.costs import buy_cost, sell_proceeds
+from bot_core.env import config_path, one_var, project_root
+from bot_core.journal import ClosedTrade, OpenTrade, read_closed_trades, read_open_trades
+from bot_core.risk import LossUsage, daily_loss_usage, total_loss_usage
+from bot_core.state import (
+    BotState,
+    StateError,
+    activate_kill,
+    chart_path,
+    db_path,
+    kill_path,
+    load_state,
+    state_path,
+)
 
-INDEX = (Path(__file__).parent / "static" / "index.html").read_text(encoding="utf-8")
+from .auth import COOKIE, MIN_PASSWORD, SESSION_S, Auth
+
+STATIC = Path(__file__).parent / "static"
+TRADES_SHOWN = 500
+SECURITY_HEADERS = {
+    # Lightweight Charts menulis atribut style, jadi style-src butuh 'unsafe-inline'.
+    "Content-Security-Policy": "default-src 'none'; script-src 'self'; connect-src 'self'; "
+    "style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; "
+    "base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer",
+}
+
+
+class Position(BaseModel):
+    pair: str
+    open_date: str
+    amount: float
+    open_rate: float
+    stop_loss: float | None
+    result_at_stop: float | None
+    """Hasil jika terjual tepat di harga stop, setelah biaya dan pajak."""
 
 
 class Status(BaseModel):
@@ -26,87 +65,194 @@ class Status(BaseModel):
     symbol: str
     timeframe: str
     live_trading: bool
+    started: bool
+    """False jika bot belum pernah berjalan di mode ini."""
     running: bool
+    updated_at: float | None
     kill_switch: bool
+    kill_reason: str
+    capital_usdt: float
+    sell_tax_rate: float
     pnl_after_tax: float
+    realized: float
+    positions: list[Position]
+    daily_loss: LossUsage
+    total_loss: LossUsage
 
 
-class ClosedTrade(BaseModel):
-    pair: str
-    open_date: str
-    close_date: str
-    amount: float
-    open_rate: float
-    close_rate: float
-    exit_reason: str | None
-    profit_after_tax: float
+class Login(BaseModel):
+    password: str
 
 
-def read_closed_trades(db: Path, sell_tax: float, limit: int = 100) -> list[ClosedTrade]:
-    """Baca database Freqtrade tanpa izin menulis. `sell_tax` 0 jika pajak sudah di dalam biaya."""
-    if not db.exists():
-        return []
-    query = (
-        "SELECT pair, open_date, close_date, amount, open_rate, close_rate, exit_reason, "
-        "close_profit_abs FROM trades WHERE is_open = 0 ORDER BY close_date DESC LIMIT ?"
+class KillRequest(BaseModel):
+    confirm: bool
+
+
+def _position(t: OpenTrade, cfg: BotConfig) -> Position:
+    result = None
+    if t.stop_loss:
+        bought = buy_cost(t.amount * t.open_rate, cfg.risk)
+        result = sell_proceeds(t.amount * t.stop_loss, cfg.risk) - bought
+    return Position(
+        pair=t.pair,
+        open_date=t.open_date,
+        amount=t.amount,
+        open_rate=t.open_rate,
+        stop_loss=t.stop_loss,
+        result_at_stop=result,
     )
-    with closing(sqlite3.connect(f"{db.resolve().as_uri()}?mode=ro", uri=True, timeout=5)) as con:
-        con.row_factory = sqlite3.Row
-        rows = con.execute(query, (limit,)).fetchall()
-    return [
-        ClosedTrade(
-            **{k: r[k] for k in r.keys() if k != "close_profit_abs"},  # noqa: SIM118
-            profit_after_tax=r["close_profit_abs"] - r["amount"] * r["close_rate"] * sell_tax,
-        )
-        for r in rows
-    ]
 
 
-def create_app(root: Path, cfg: BotConfig, mode: Mode) -> FastAPI:
+def create_app(root: Path, cfg: BotConfig, mode: Mode, password: str) -> FastAPI:
     app = FastAPI(title="Bot Bybit", docs_url=None, redoc_url=None, openapi_url=None)
+    auth = Auth(password)
+    # Di dry-run pajak sudah di dalam biaya Freqtrade.
+    tax = 0.0 if mode is Mode.DRYRUN else cfg.risk.sell_tax_rate
 
-    @app.get("/", response_class=HTMLResponse)
-    def index() -> str:
-        return INDEX
+    def signed_in(request: Request) -> bool:
+        return auth.valid(request.cookies.get(COOKIE))
+
+    def require_login(request: Request) -> None:
+        if not signed_in(request):
+            raise HTTPException(401, "Sesi berakhir. Masuk lagi.")
+
+    @app.middleware("http")
+    async def protect(
+        request: Request, call_next: Callable[[Request], Awaitable[Response]]
+    ) -> Response:
+        origin = request.headers.get("origin")
+        if (
+            request.method == "POST"
+            and origin is not None
+            and urlsplit(origin).netloc != request.headers.get("host")
+        ):
+            return Response("Permintaan dari situs lain ditolak", status_code=403)
+        response = await call_next(request)
+        response.headers.update(SECURITY_HEADERS)
+        # Berkas statis pun divalidasi ulang, supaya versi lama tidak dipakai setelah pembaruan.
+        api = request.url.path.startswith("/api/")
+        response.headers["Cache-Control"] = "no-store" if api else "no-cache"
+        return response
+
+    @app.exception_handler(sqlite3.Error)
+    async def database_error(request: Request, exc: sqlite3.Error) -> Response:
+        return Response(
+            json.dumps({"detail": f"Catatan trade tidak terbaca: {exc}"}),
+            status_code=503,
+            media_type="application/json",
+        )
+
+    @app.get("/", response_model=None)
+    def index(request: Request) -> Response:
+        if not signed_in(request):
+            return RedirectResponse("/login", status_code=303)
+        return FileResponse(STATIC / "index.html")
+
+    @app.get("/login", response_model=None)
+    def login_page(request: Request) -> Response:
+        if signed_in(request):
+            return RedirectResponse("/", status_code=303)
+        return FileResponse(STATIC / "login.html")
 
     @app.get("/api/health")
     def health() -> dict[str, bool]:
         return {"ok": True}
 
-    @app.get("/api/status")
+    @app.post("/api/login")
+    def login(body: Login, request: Request, response: Response) -> dict[str, bool]:
+        token = auth.login(body.password)
+        if token is None:
+            if wait := math.ceil(auth.locked_for()):
+                raise HTTPException(429, f"Terlalu banyak percobaan. Coba lagi {wait} detik lagi.")
+            raise HTTPException(401, "Kata sandi salah.")
+        response.set_cookie(
+            COOKIE,
+            token,
+            max_age=SESSION_S,
+            httponly=True,
+            samesite="strict",
+            secure=request.url.scheme == "https",
+        )
+        return {"ok": True}
+
+    api = APIRouter(prefix="/api", dependencies=[Depends(require_login)])
+
+    @api.post("/logout")
+    def logout(request: Request, response: Response) -> dict[str, bool]:
+        auth.logout(request.cookies.get(COOKIE))
+        response.delete_cookie(COOKIE)
+        return {"ok": True}
+
+    @api.get("/status")
     def status() -> Status:
         try:
             state = load_state(state_path(root, mode))
         except StateError as e:
             raise HTTPException(500, str(e)) from e
+        known = state or BotState()
+        killed = kill_path(root).exists() or known.killed
         return Status(
             mode=mode,
             symbol=cfg.symbol,
             timeframe=cfg.timeframe,
             live_trading=mode is Mode.LIVE,
-            running=state is not None and state.running(),
-            kill_switch=kill_path(root).exists() or (state is not None and state.killed),
-            pnl_after_tax=state.pnl if state else 0.0,
+            started=state is not None,
+            running=known.running(time.time()),
+            updated_at=known.updated_at if state else None,
+            kill_switch=killed,
+            kill_reason=(known.kill_reason or "dinyalakan manual") if killed else "",
+            capital_usdt=cfg.capital_usdt,
+            sell_tax_rate=cfg.risk.sell_tax_rate,
+            pnl_after_tax=known.pnl,
+            realized=sum(t.profit_after_tax for t in read_closed_trades(db_path(root, mode), tax)),
+            positions=[_position(t, cfg) for t in read_open_trades(db_path(root, mode))],
+            daily_loss=daily_loss_usage(cfg, known, datetime.now(UTC).date()),
+            total_loss=total_loss_usage(cfg, known),
         )
 
-    @app.get("/api/trades")
+    @api.get("/trades")
     def trades() -> list[ClosedTrade]:
-        tax = 0.0 if mode is Mode.DRYRUN else cfg.risk.sell_tax_rate
-        return read_closed_trades(db_path(root, mode), tax)
+        return read_closed_trades(db_path(root, mode), tax)[:TRADES_SHOWN]
 
+    @api.get("/candles")
+    def candles() -> dict[str, list[list[float]]]:
+        """Lilin strategi: [detik UTC, open, high, low, close, EMA cepat, EMA lambat]."""
+        try:
+            raw = json.loads(chart_path(root, mode).read_text(encoding="utf-8"))
+            return {"candles": raw["candles"]}
+        except FileNotFoundError:
+            return {"candles": []}
+        except (ValueError, KeyError, TypeError) as e:
+            raise HTTPException(500, "Data grafik rusak; bot menulis ulang di lilin baru.") from e
+
+    @api.post("/kill")
+    def kill(body: KillRequest) -> dict[str, bool]:
+        if not body.confirm:
+            raise HTTPException(400, "Kill switch butuh konfirmasi.")
+        activate_kill(root)
+        return {"kill_switch": True}
+
+    app.include_router(api)
+    app.mount("/static", StaticFiles(directory=STATIC), name="static")
     return app
 
 
 def main() -> int:
     try:
-        root, cfg, env = load_project()
-        mode = cfg.effective_mode(env.get("LIVE_TRADING_ENABLED"))
-        host, _, port = (env.get("WEB_ADDR") or "127.0.0.1:8080").rpartition(":")
-        # Belum ada login (Fase 2), jadi hanya localhost. Untuk ponsel pakai VPN seperti Tailscale.
+        # Variabel diambil satu per satu supaya kunci Bybit tidak ikut termuat.
+        root = project_root()
+        cfg = load_config(config_path(root))
+        mode = cfg.effective_mode(one_var(root, "LIVE_TRADING_ENABLED"))
+        host, _, port = (one_var(root, "WEB_ADDR") or "127.0.0.1:8080").rpartition(":")
+        # Untuk ponsel pakai VPN seperti Tailscale, bukan alamat publik.
         if host not in ("127.0.0.1", "localhost") or not port.isdigit():
-            raise ConfigError("WEB_ADDR harus 127.0.0.1:<port> selama dashboard belum punya login")
+            raise ConfigError("WEB_ADDR harus 127.0.0.1:<port>")
+        password = one_var(root, "WEB_PASSWORD") or ""
+        if len(password) < MIN_PASSWORD:
+            raise ConfigError(f"isi WEB_PASSWORD di .env, minimal {MIN_PASSWORD} karakter")
     except ConfigError as e:
         print(f"GAGAL: {e}")
         return 2
-    uvicorn.run(create_app(root, cfg, mode), host=host, port=int(port), log_level="info")
+    app = create_app(root, cfg, mode, password)
+    uvicorn.run(app, host=host, port=int(port), log_level="info")
     return 0

@@ -10,8 +10,11 @@ import json
 import math
 import os
 import time
+from collections.abc import Mapping
 from dataclasses import asdict, dataclass, fields
+from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 HEARTBEAT_LIMIT_S = 60
 
@@ -35,10 +38,15 @@ class BotState:
         return (time.time() if now is None else now) - self.updated_at < HEARTBEAT_LIMIT_S
 
     def save(self, path: Path) -> None:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(asdict(self)), encoding="utf-8")
-        os.replace(tmp, path)
+        write_json(path, asdict(self))
+
+
+def write_json(path: Path, data: Mapping[str, Any]) -> None:
+    """Tulis lewat file sementara, jadi pembaca tidak pernah melihat isi yang setengah jadi."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data), encoding="utf-8")
+    os.replace(tmp, path)
 
 
 def load_state(path: Path) -> BotState | None:
@@ -67,3 +75,15 @@ def db_path(root: Path, mode: str) -> Path:
 def kill_path(root: Path) -> Path:
     """Jika file ini ada, bot menutup posisi dan tidak membuka yang baru."""
     return root / "data" / "KILL"
+
+
+def activate_kill(root: Path) -> None:
+    """Nyalakan kill switch. Mematikannya hanya lewat `bot resume`, oleh pemilik."""
+    path = kill_path(root)
+    path.parent.mkdir(exist_ok=True)
+    path.write_text(datetime.now(UTC).isoformat(), encoding="utf-8")
+
+
+def chart_path(root: Path, mode: str) -> Path:
+    """Lilin terakhir yang dilihat strategi, ditulis bot untuk dashboard."""
+    return root / "data" / f"chart.{mode}.json"

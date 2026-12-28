@@ -6,7 +6,8 @@ import math
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 
-from .config import RiskConfig
+from .config import BotConfig, RiskConfig
+from .state import BotState
 
 
 @dataclass(frozen=True, slots=True)
@@ -78,3 +79,26 @@ class RiskGuard:
         if qty <= 0:
             return Decision(reason="stop tidak valid")
         return Decision(qty=qty)
+
+
+@dataclass(frozen=True, slots=True)
+class LossUsage:
+    """Rugi yang sudah terpakai dibanding batasnya, sebagai bagian dari modal (0.02 = 2%)."""
+
+    used: float
+    limit: float
+
+
+def daily_loss_usage(cfg: BotConfig, state: BotState, today: date) -> LossUsage:
+    """Rumus yang sama dengan `check_entry`. Hari UTC yang sudah berganti mulai lagi dari nol."""
+    start = cfg.capital_usdt + state.day_start_pnl
+    same_day = state.day == today.isoformat() and start > 0
+    used = max(0.0, (state.day_start_pnl - state.pnl) / start) if same_day else 0.0
+    return LossUsage(used, cfg.risk.max_daily_loss)
+
+
+def total_loss_usage(cfg: BotConfig, state: BotState) -> LossUsage:
+    """Rumus yang sama dengan `update_equity`, dihitung dari titik nol terakhir (`bot resume`)."""
+    start = cfg.capital_usdt + state.baseline_pnl
+    used = max(0.0, (state.baseline_pnl - state.pnl) / start) if start > 0 else 1.0
+    return LossUsage(used, cfg.risk.max_total_drawdown)

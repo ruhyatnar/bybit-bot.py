@@ -20,7 +20,8 @@ from freqtrade.persistence import Trade
 
 from bot_core.config import Mode, parse_config
 from bot_core.costs import freqtrade_fee
-from bot_core.state import kill_path, load_state, state_path
+from bot_core.journal import read_closed_trades, read_open_trades
+from bot_core.state import chart_path, db_path, kill_path, load_state, state_path
 from bot_engine.ftconfig import build_config
 from fake_bybit import FakeBybit, now_ms
 from helpers import EXAMPLE, candles_ending_in_buy_signal, make_project, random_walk
@@ -77,6 +78,12 @@ def test_demo_entry_is_sized_by_risk_guard_then_stopped(root):
         assert trade.amount * per_unit == pytest.approx(5.0, rel=0.01)
         assert trade.stop_loss == pytest.approx(stop, rel=1e-3)
 
+        # Dashboard membaca posisi dan lilin yang sama dari file, tanpa lewat Freqtrade.
+        (shown,) = read_open_trades(db_path(root, "demo"))
+        assert (shown.amount, shown.stop_loss) == (trade.amount, trade.stop_loss)
+        chart = json.loads(chart_path(root, "demo").read_text())["candles"]
+        assert chart[-1][:5] == [fake.candles[-2][0] / 1000, *fake.candles[-2][1:5]]
+
         # Harga menembus stop: bot menjual, tidak membuka posisi baru di lilin yang sama.
         fake.price = stop * 0.995
         loop(bot, 3)
@@ -87,6 +94,8 @@ def test_demo_entry_is_sized_by_risk_guard_then_stopped(root):
         state = load_state(state_path(root, "demo"))
         tax = closed.amount * closed.close_rate * 0.01
         assert state.pnl == pytest.approx(closed.close_profit_abs - tax, abs=1e-6)
+        (sold,) = read_closed_trades(db_path(root, "demo"), 0.01)
+        assert sold.profit_after_tax == pytest.approx(state.pnl, abs=1e-6)
         assert fake.unknown == []
         assert not bot.config.get("fee")
 
@@ -130,6 +139,14 @@ def test_error_in_risk_code_means_no_order(root, monkeypatch, broken):
         monkeypatch.setattr(bot.strategy.guard, name, boom)
         loop(bot, 2)
         assert fake.orders == []
+
+
+def test_chart_file_failure_does_not_stop_trading(root, monkeypatch):
+    with FakeBybit(candles_ending_in_buy_signal(now_ms())) as fake:
+        bot = start_bot(root, fake)
+        monkeypatch.setattr(bot.strategy, "_chart_file", root / "config" / "bot.toml" / "x")
+        loop(bot, 2)
+        assert [o["side"] for o in fake.orders] == ["Buy"]
 
 
 @pytest.mark.parametrize("flag", [None, "true"])

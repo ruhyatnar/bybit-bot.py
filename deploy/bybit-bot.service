@@ -1,0 +1,16 @@
+[Unit]
+Description=Bot trading Bybit (mode dari config/bot.toml)
+StartLimitIntervalSec=0
+
+[Service]
+WorkingDirectory=%h/bybit-bot.py
+ExecStart=%h/bybit-bot.py/.venv/bin/bot run
+Environment=PYTHONUNBUFFERED=1
+Restart=always
+RestartSec=20
+# SIGTERM hanya ke `bot run`, yang meneruskannya ke Freqtrade satu kali.
+KillMode=mixed
+TimeoutStopSec=60
+
+[Install]
+WantedBy=default.target

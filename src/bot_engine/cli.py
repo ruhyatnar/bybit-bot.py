@@ -1,19 +1,31 @@
-"""Perintah `bot`: check, download, backtest, run, status, kill, resume."""
+"""Perintah `bot`: check, download, backtest, run, status, kill, resume, watch, backup."""
 
 from __future__ import annotations
 
 import argparse
 import json
+import logging
+import signal
 import subprocess
 import sys
+import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from bot_core.config import BotConfig, ConfigError, Mode
-from bot_core.env import KEY_VARS, load_project, resolve_mode
-from bot_core.state import StateError, kill_path, load_state, state_path
+from bot_core.config import BotConfig, ConfigError, Mode, load_config
+from bot_core.env import (
+    KEY_VARS,
+    config_path,
+    load_project,
+    one_var,
+    project_root,
+    resolve_mode,
+)
+from bot_core.state import StateError, activate_kill, kill_path, load_state, state_path
 
 from .ftconfig import STRATEGY, build_config, child_env
+from .watch import Watcher, backup, telegram_sender
+from .watch import run as run_watch
 
 
 def _run_freqtrade(
@@ -24,10 +36,21 @@ def _run_freqtrade(
     path.parent.mkdir(exist_ok=True)
     path.write_text(json.dumps(config, indent=2), encoding="utf-8")
     command = [sys.executable, "-m", "bot_engine.ft", args[0], "--config", str(path), *args[1:]]
+    return _run_child(command, root, child_env(mode, root, env))
+
+
+def _run_child(command: list[str], cwd: Path, env: dict[str, str]) -> int:
+    """Tunggu proses anak dan teruskan SIGTERM, supaya systemd mematikan Freqtrade dengan rapi."""
+    child = subprocess.Popen(command, cwd=cwd, env=env)
+    previous = signal.signal(signal.SIGTERM, lambda *_: child.terminate())
     try:
-        return subprocess.run(command, cwd=root, env=child_env(mode, root, env)).returncode
-    except KeyboardInterrupt:
-        return 130
+        while True:
+            try:
+                return child.wait()
+            except KeyboardInterrupt:
+                continue  # Ctrl+C juga sampai ke Freqtrade; tunggu sampai ia selesai menutup diri
+    finally:
+        signal.signal(signal.SIGTERM, previous)
 
 
 def _timerange(days: int) -> str:
@@ -86,8 +109,7 @@ def cmd_status(args: argparse.Namespace) -> int:
 
 def cmd_kill(args: argparse.Namespace) -> int:
     root, _, _ = load_project()
-    kill_path(root).parent.mkdir(exist_ok=True)
-    kill_path(root).write_text(datetime.now(UTC).isoformat(), encoding="utf-8")
+    activate_kill(root)
     print("Kill switch dinyalakan. Bot yang sedang berjalan menutup posisi dalam beberapa detik.")
     return 0
 
@@ -111,6 +133,31 @@ def cmd_resume(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_watch(args: argparse.Namespace) -> int:
+    """Hanya memuat token Telegram, bukan kunci Bybit."""
+    root = project_root()
+    mode = load_config(config_path(root)).effective_mode(one_var(root, "LIVE_TRADING_ENABLED"))
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    token, chat = one_var(root, "TELEGRAM_BOT_TOKEN"), one_var(root, "TELEGRAM_CHAT_ID")
+    if not (token and chat):
+        print("PERHATIAN: Telegram belum diisi di .env; peringatan hanya masuk ke log.")
+    watcher = Watcher(root, mode, telegram_sender(token, chat))
+    if args.once:
+        problem = watcher.step(time.time())
+        print(problem or "tidak ada masalah")
+        return 1 if problem else 0
+    try:
+        run_watch(watcher)
+    except KeyboardInterrupt:
+        return 130
+    return 0
+
+
+def cmd_backup(args: argparse.Namespace) -> int:
+    print(f"Cadangan disimpan: {backup(project_root(), datetime.now(UTC))}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="bot", description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -127,10 +174,14 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("kill", help="tutup posisi dan berhenti membuka posisi baru")
     p = sub.add_parser("resume", help="matikan kill switch (hanya pemilik)")
     p.add_argument("--yes", action="store_true", help="tanpa pertanyaan")
+    p = sub.add_parser("watch", help="peringatan detak jantung dan cadangan harian")
+    p.add_argument("--once", action="store_true", help="periksa sekali lalu selesai")
+    sub.add_parser("backup", help="cadangkan catatan trade dan keadaan bot sekarang")
     args = parser.parse_args(argv)
     commands = {
         "check": cmd_check, "download": cmd_download, "backtest": cmd_backtest, "run": cmd_run,
         "status": cmd_status, "kill": cmd_kill, "resume": cmd_resume,
+        "watch": cmd_watch, "backup": cmd_backup,
     }  # fmt: skip
     try:
         return commands[args.command](args)

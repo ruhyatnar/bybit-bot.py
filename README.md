@@ -28,7 +28,9 @@ komputer sendiri dengan harga nyata, tanpa akun dan tanpa kunci.
 | `uv run bot status` | Berjalan atau tidak, laba/rugi, kill switch |
 | `uv run bot kill` | Tutup posisi dan berhenti membuka posisi baru |
 | `uv run bot resume` | Matikan kill switch, setelah bot dihentikan (hanya pemilik) |
-| `uv run bot-web` | Dashboard sendiri di http://127.0.0.1:8080 |
+| `uv run bot watch` | Peringatan jika bot mati saat ada posisi, dan cadangan harian |
+| `uv run bot backup` | Cadangkan catatan trade dan keadaan bot sekarang |
+| `uv run bot-web` | Dashboard sendiri di http://127.0.0.1:8080 (isi `WEB_PASSWORD` di `.env` dulu) |
 | `uv run bot-agent data/BTCUSDT_1h.csv` | Agen riset (memakai API berbayar) |
 
 ## Isi
@@ -39,7 +41,8 @@ komputer sendiri dengan harga nyata, tanpa akun dan tanpa kunci.
 | `docs/` | Arsitektur, rencana fase, prompt, dependensi |
 | `src/bot_core` | Konfigurasi, RiskGuard, biaya dan pajak, sinyal contoh, backtest sederhana |
 | `src/bot_engine` | Perintah `bot` dan penghubung ke Freqtrade |
-| `src/bot_web` | Dashboard FastAPI (hanya membaca) |
+| `src/bot_web` | Dashboard FastAPI: login, grafik, kill switch |
+| `deploy/` | Layanan systemd; caranya di `docs/OPERASI.md` |
 | `src/bot_agent` | Agen riset Pydantic AI + Claude, hanya bisa backtest |
 | `user_data/strategies` | Strategi contoh EMA cross untuk Freqtrade |
 | `research/` | Unduh lilin ke CSV, fitur, walk-forward LightGBM |

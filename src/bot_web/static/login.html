@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Masuk | Bot Bybit</title>
+<link rel="icon" href="data:,">
+<script src="/static/theme.js"></script>
+<link rel="stylesheet" href="/static/app.css">
+<script src="/static/login.js" defer></script>
+</head>
+<body>
+<main class="login">
+  <h1>Bot Bybit</h1>
+  <p class="muted">Kata sandi dashboard adalah nilai <code>WEB_PASSWORD</code> di file <code>.env</code>.</p>
+  <form id="form">
+    <label for="password">Kata sandi</label>
+    <div class="field">
+      <input id="password" name="password" type="password" autocomplete="current-password" required autofocus aria-describedby="error">
+      <button type="button" id="show" aria-pressed="false">Lihat</button>
+    </div>
+    <p id="error" class="down" role="alert"></p>
+    <button class="submit" id="submit">Masuk</button>
+  </form>
+  <noscript><p>Dashboard ini butuh JavaScript.</p></noscript>
+</main>
+</body>
+</html>
