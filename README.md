@@ -21,6 +21,7 @@ komputer sendiri dengan harga nyata, tanpa akun dan tanpa kunci.
 
 | Perintah | Gunanya |
 | --- | --- |
+| `uv run bot setup` | Isi kata sandi dashboard dan kunci demo di terminal, tanpa ditampilkan |
 | `uv run bot check` | Cek konfigurasi dan kunci tanpa menampilkan nilainya |
 | `uv run bot download` | Unduh lilin historis 2 tahun |
 | `uv run bot backtest` | Backtest dengan biaya dan pajak penjualan |

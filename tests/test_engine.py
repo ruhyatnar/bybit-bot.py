@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from dotenv import dotenv_values
 
 from bot_core.config import ConfigError, Mode, parse_config
 from bot_core.state import BotState, StateError, load_state, state_path
@@ -260,6 +261,30 @@ def test_watch_and_backup_commands(project, capsys):
     out = capsys.readouterr()
     assert "Telegram belum diisi" in out.out and "rahasia" not in out.out + out.err
     assert calls == []
+
+
+def test_setup_writes_private_env_without_showing_values(project, monkeypatch, capsys):
+    root, _ = project(EXAMPLE, "# catatan\nTELEGRAM_CHAT_ID=77\nBYBIT_DEMO_API_KEY=\n")
+    answers = iter(["pendek", "sandi-rahasia-$1#x", "kunci-rahasia", "", "", ""])
+    monkeypatch.setattr(cli.sys.stdin, "isatty", lambda: True, raising=False)
+    monkeypatch.setattr(cli.getpass, "getpass", lambda prompt: next(answers))
+    assert cli.main(["setup"]) == 0
+    values = dotenv_values(root / ".env")
+    assert values["WEB_PASSWORD"] == "sandi-rahasia-$1#x"
+    assert values["BYBIT_DEMO_API_KEY"] == "kunci-rahasia"
+    assert values["TELEGRAM_CHAT_ID"] == "77" and "BYBIT_API_KEY" not in values
+    assert "# catatan" in (root / ".env").read_text()
+    if sys.platform != "win32":
+        assert (root / ".env").stat().st_mode & 0o777 == 0o600
+    out = capsys.readouterr().out
+    assert "minimal 12" in out and "rahasia-" not in out and "kunci-" not in out
+
+
+def test_setup_needs_a_terminal(project, monkeypatch):
+    root, _ = project(EXAMPLE, "A=1\n")
+    monkeypatch.setattr(cli.sys.stdin, "isatty", lambda: False, raising=False)
+    assert cli.main(["setup"]) == 2
+    assert (root / ".env").read_text() == "A=1\n"
 
 
 def test_systemd_units_run_existing_commands():

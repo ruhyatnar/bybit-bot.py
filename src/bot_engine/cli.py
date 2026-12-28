@@ -1,8 +1,9 @@
-"""Perintah `bot`: check, download, backtest, run, status, kill, resume, watch, backup."""
+"""Perintah `bot`: check, download, backtest, run, status, kill, resume, watch, backup, setup."""
 
 from __future__ import annotations
 
 import argparse
+import getpass
 import json
 import logging
 import signal
@@ -24,6 +25,7 @@ from bot_core.env import (
 from bot_core.state import StateError, activate_kill, kill_path, load_state, state_path
 
 from .ftconfig import STRATEGY, build_config, child_env
+from .setup import run_setup
 from .watch import Watcher, backup, telegram_sender
 from .watch import run as run_watch
 
@@ -158,6 +160,17 @@ def cmd_backup(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_setup(args: argparse.Namespace) -> int:
+    if not sys.stdin.isatty():
+        raise ConfigError("jalankan `uv run bot setup` sendiri di terminal")
+    try:
+        run_setup(project_root(), getpass.getpass)
+    except (KeyboardInterrupt, EOFError):
+        print("\nDibatalkan; .env tidak berubah.")
+        return 1
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="bot", description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -177,11 +190,12 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("watch", help="peringatan detak jantung dan cadangan harian")
     p.add_argument("--once", action="store_true", help="periksa sekali lalu selesai")
     sub.add_parser("backup", help="cadangkan catatan trade dan keadaan bot sekarang")
+    sub.add_parser("setup", help="isi .env lewat pertanyaan di terminal")
     args = parser.parse_args(argv)
     commands = {
         "check": cmd_check, "download": cmd_download, "backtest": cmd_backtest, "run": cmd_run,
         "status": cmd_status, "kill": cmd_kill, "resume": cmd_resume,
-        "watch": cmd_watch, "backup": cmd_backup,
+        "watch": cmd_watch, "backup": cmd_backup, "setup": cmd_setup,
     }  # fmt: skip
     try:
         return commands[args.command](args)
