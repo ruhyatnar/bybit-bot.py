@@ -39,7 +39,7 @@ bahasa Indonesia; jawab dan tulis komentar kode dalam bahasa Indonesia.
   file kill switch. Baca `docs/DESIGN.md` sebelum mengubah tampilannya.
 - `deploy/` — layanan systemd; caranya di `docs/OPERASI.md`. Dashboard lewat Cloudflare: `docs/DEPLOY.md`.
 - `src/bot_agent` — agen Pydantic AI dengan dua alat backtest (EMA cross, breakout) dan satu jatah percobaan bersama.
-- `research/` — `fetch_klines.py`, `train_example.py`.
+- `research/` — `fetch_klines.py`, `train_example.py`, `compare_rules.py`.
 - `tests/fake_bybit.py` — server Bybit tiruan; dipakai Freqtrade + CCXT asli di `test_freqtrade_e2e.py`.
 
 ## Cara kerja mode

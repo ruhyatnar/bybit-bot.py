@@ -35,6 +35,7 @@ komputer sendiri dengan harga nyata, tanpa akun dan tanpa kunci.
 | `uv run bot-web` | Dashboard sendiri di http://127.0.0.1:8080 (isi `WEB_PASSWORD` di `.env` dulu) |
 | `uv run python research/fetch_klines.py` | Unduh lilin ke CSV untuk riset |
 | `uv run python research/train_example.py --csv data/BTCUSDT_1h.csv` | Latih model; maksimal 50 percobaan per studi |
+| `uv run python research/compare_rules.py` | Uji 12 aturan tren di lilin 4 jam dan harian |
 | `uv run bot-agent data/BTCUSDT_1h.csv` | Agen riset (memakai API berbayar) |
 
 ## Isi
