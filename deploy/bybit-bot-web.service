@@ -1,0 +1,13 @@
+[Unit]
+Description=Dashboard bot Bybit di 127.0.0.1
+StartLimitIntervalSec=0
+
+[Service]
+WorkingDirectory=%h/bybit-bot.py
+ExecStart=%h/bybit-bot.py/.venv/bin/bot-web
+Environment=PYTHONUNBUFFERED=1
+Restart=always
+RestartSec=20
+
+[Install]
+WantedBy=default.target

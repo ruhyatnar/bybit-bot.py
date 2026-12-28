@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import shutil
+import sqlite3
+from collections.abc import Sequence
 from pathlib import Path
 
 import numpy as np
@@ -38,6 +40,28 @@ def make_project(path: Path, config: str = EXAMPLE, env: str = "") -> Path:
     (path / ".env").write_text(env, encoding="utf-8")
     shutil.copytree(ROOT / "user_data" / "strategies", path / "user_data" / "strategies")
     return path
+
+
+def add_trades(db: Path, closed: Sequence[tuple] = (), opened: Sequence[tuple] = ()) -> None:
+    """Tabel `trades` seperti milik Freqtrade, hanya kolom yang dibaca dashboard dan pengawas.
+
+    closed: (buka, tutup, jumlah, harga beli, harga jual, alasan, laba); opened: (buka, jumlah,
+    harga beli, stop).
+    """
+    con = sqlite3.connect(db)
+    con.execute(
+        "CREATE TABLE IF NOT EXISTS trades (is_open, pair, open_date, close_date, amount, "
+        "open_rate, close_rate, exit_reason, close_profit_abs, stop_loss)"
+    )
+    con.executemany(
+        "INSERT INTO trades VALUES (0, 'BTC/USDT', ?, ?, ?, ?, ?, ?, ?, NULL)", list(closed)
+    )
+    con.executemany(
+        "INSERT INTO trades VALUES (1, 'BTC/USDT', ?, NULL, ?, ?, NULL, NULL, NULL, ?)",
+        list(opened),
+    )
+    con.commit()
+    con.close()
 
 
 def candles_ending_in_buy_signal(now_ms: int) -> list[tuple]:

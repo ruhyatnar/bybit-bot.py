@@ -3,42 +3,113 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Bot Bybit</title>
-<style>
-:root{color-scheme:light dark}
-body{font-family:system-ui,sans-serif;max-width:720px;margin:0 auto;padding:1rem;line-height:1.5}
-dl{display:grid;grid-template-columns:auto 1fr;gap:.35rem 1rem}
-dt{opacity:.7}dd{margin:0;font-weight:600}
-.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:.9rem}
-th,td{text-align:left;padding:.4rem .6rem;border-bottom:1px solid #8884;white-space:nowrap}
-</style>
+<link rel="icon" href="data:,">
+<script src="/static/theme.js"></script>
+<link rel="stylesheet" href="/static/app.css">
+<script src="/static/vendor/lightweight-charts-5.4.0.js" defer></script>
+<script src="/static/app.js" defer></script>
 </head>
 <body>
-<h1>Bot Bybit</h1>
-<dl id="status"><dt>Status</dt><dd>memuat…</dd></dl>
-<h2>Trade selesai</h2>
-<div class="scroll"><table><thead><tr><th>Tutup (UTC)</th><th>Pasar</th><th>Alasan</th><th>Hasil setelah pajak</th></tr></thead>
-<tbody id="trades"></tbody></table></div>
-<p><small>Halaman awal. Fase 2 menambah login, grafik, dan tombol kill switch.</small></p>
-<script>
-const usdt = n => (n >= 0 ? '+' : '') + n.toFixed(2) + ' USDT';
-const cell = (tag, text) => Object.assign(document.createElement(tag), {textContent: text});
-const get = async path => { const r = await fetch(path); if (!r.ok) throw new Error(r.status); return r.json(); };
-async function refresh() {
-  const box = document.getElementById('status');
-  try {
-    const [s, t] = await Promise.all([get('/api/status'), get('/api/trades')]);
-    const rows = [['Mode', s.mode + (s.live_trading ? ' (uang sungguhan)' : '')], ['Pasar', s.symbol + ' ' + s.timeframe],
-      ['Bot', s.running ? 'berjalan' : 'tidak berjalan'], ['Kill switch', s.kill_switch ? 'AKTIF' : 'mati'],
-      ['Laba/rugi', usdt(s.pnl_after_tax) + ' setelah biaya dan pajak']];
-    box.replaceChildren(...rows.flatMap(([k, v]) => [cell('dt', k), cell('dd', v)]));
-    document.getElementById('trades').replaceChildren(...t.map(x => {
-      const tr = document.createElement('tr');
-      tr.append(cell('td', x.close_date.slice(0, 16)), cell('td', x.pair), cell('td', x.exit_reason || '-'), cell('td', usdt(x.profit_after_tax)));
-      return tr;
-    }));
-  } catch { box.replaceChildren(cell('dt', 'Status'), cell('dd', 'tidak terhubung')); }
-}
-refresh(); setInterval(refresh, 10000);
-</script>
+<div class="page">
+  <header class="topbar">
+    <span class="brand">Bot Bybit</span>
+    <span id="market" class="muted"></span>
+    <span id="mode"></span>
+    <div class="actions">
+      <button type="button" id="theme">Tema gelap</button>
+      <button type="button" id="logout">Keluar</button>
+    </div>
+  </header>
+
+  <main>
+    <p id="offline" class="notice" role="alert" hidden></p>
+    <section class="state" id="state">
+      <div aria-live="polite">
+        <h1 id="headline">Memuat keadaan bot…</h1>
+        <p id="detail"></p>
+      </div>
+      <div class="kill" id="kill-box" hidden>
+        <button type="button" class="danger" id="kill">Nyalakan kill switch</button>
+        <p class="small" id="kill-note">Menjual posisi yang terbuka dan menghentikan pembelian baru.</p>
+      </div>
+    </section>
+
+    <div id="content" hidden>
+      <section class="figures" aria-label="Laba/rugi dan batas rugi">
+        <div class="pnl">
+          <h2>Laba/rugi setelah biaya dan pajak</h2>
+          <p class="value" id="pnl"></p>
+          <p class="muted" id="pnl-parts"></p>
+        </div>
+        <div>
+          <h2>Rugi hari ini</h2>
+          <div class="scale" aria-hidden="true"><div class="used" id="daily-bar"></div></div>
+          <p class="scale-text"><span id="daily-used"></span><span id="daily-limit"></span></p>
+          <p class="muted small" id="daily-note"></p>
+        </div>
+        <div>
+          <h2>Rugi total</h2>
+          <div class="scale" aria-hidden="true"><div class="used" id="total-bar"></div></div>
+          <p class="scale-text"><span id="total-used"></span><span id="total-limit"></span></p>
+          <p class="muted small">Di garis batas, kill switch menyala sendiri.</p>
+        </div>
+      </section>
+
+      <section class="split price">
+        <div>
+          <div class="head">
+            <h2 id="price-title">Harga dan transaksi bot</h2>
+            <div class="ranges" id="ranges" role="group" aria-label="Rentang grafik">
+              <button type="button" data-bars="72" aria-pressed="false">72 lilin</button>
+              <button type="button" data-bars="200" aria-pressed="true">200 lilin</button>
+              <button type="button" data-bars="0" aria-pressed="false">Semua</button>
+            </div>
+          </div>
+          <div id="price-body" hidden>
+            <p class="legend small" id="legend"></p>
+            <div class="chart" id="price-chart" role="img"></div>
+          </div>
+          <p class="empty" id="price-empty">Memuat grafik…</p>
+        </div>
+        <div>
+          <h2>Posisi terbuka</h2>
+          <div id="position"></div>
+        </div>
+      </section>
+
+      <section class="split results">
+        <div>
+          <h2>Laba/rugi kumulatif per trade selesai</h2>
+          <div class="chart low" id="pnl-chart" role="img" hidden></div>
+          <p class="empty" id="pnl-empty">Memuat hasil…</p>
+        </div>
+        <div>
+          <h2>Trade selesai</h2>
+          <table id="trades" role="table" hidden>
+            <thead role="rowgroup"><tr role="row">
+              <th role="columnheader">Ditutup</th><th role="columnheader" class="num result">Hasil (USDT)</th>
+              <th role="columnheader">Alasan</th><th role="columnheader" class="num">Beli</th>
+              <th role="columnheader" class="num">Jual</th>
+            </tr></thead>
+            <tbody id="rows" role="rowgroup"></tbody>
+          </table>
+          <p class="empty" id="trades-empty">Memuat trade…</p>
+          <button type="button" id="more" hidden></button>
+        </div>
+      </section>
+    </div>
+  </main>
+</div>
+
+<dialog id="kill-dialog" aria-labelledby="kill-title" aria-describedby="kill-effect">
+  <h2 id="kill-title">Nyalakan kill switch?</h2>
+  <p id="kill-effect"></p>
+  <p>Dashboard tidak bisa mematikannya lagi. Itu hanya lewat terminal: <code>uv run bot resume</code>.</p>
+  <p id="kill-error" class="down" role="alert"></p>
+  <div class="buttons">
+    <button type="button" id="kill-cancel" autofocus>Batal</button>
+    <button type="button" class="danger" id="kill-confirm">Nyalakan kill switch</button>
+  </div>
+</dialog>
 </body>
 </html>

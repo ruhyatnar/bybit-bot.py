@@ -1,0 +1,13 @@
+[Unit]
+Description=Pengawas bot Bybit: peringatan detak jantung dan cadangan harian
+StartLimitIntervalSec=0
+
+[Service]
+WorkingDirectory=%h/bybit-bot.py
+ExecStart=%h/bybit-bot.py/.venv/bin/bot watch
+Environment=PYTHONUNBUFFERED=1
+Restart=always
+RestartSec=20
+
+[Install]
+WantedBy=default.target

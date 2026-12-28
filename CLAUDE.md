@@ -29,12 +29,14 @@ bahasa Indonesia; jawab dan tulis komentar kode dalam bahasa Indonesia.
 ## Struktur
 
 - `src/bot_core` — tanpa jaringan dan tanpa Freqtrade: `config`, `risk`, `costs`, `signals`, `backtest`,
-  `state` (keadaan yang selamat dari restart), `env` (.env dan pemilihan mode).
+  `journal` (baca catatan trade SQLite), `state` (keadaan yang selamat dari restart), `env` (.env dan pemilihan mode).
 - `src/bot_engine` — `cli` (perintah `bot`), `ftconfig` (konfigurasi Freqtrade tanpa rahasia), `guard`
-  (`TradingGuard`), `ft` (menjalankan Freqtrade).
+  (`TradingGuard`), `ft` (menjalankan Freqtrade), `watch` (peringatan detak jantung dan cadangan).
 - `user_data/strategies/EmaCrossSpot.py` — strategi contoh; memakai `bot_core.signals` yang sama dengan
   backtest sederhana.
-- `src/bot_web` — FastAPI, hanya membaca `data/` dan hanya di 127.0.0.1.
+- `src/bot_web` — FastAPI dengan login, hanya di 127.0.0.1. Hanya membaca `data/`; satu-satunya yang ditulis adalah
+  file kill switch. Baca `docs/DESIGN.md` sebelum mengubah tampilannya.
+- `deploy/` — layanan systemd; caranya di `docs/OPERASI.md`.
 - `src/bot_agent` — agen Pydantic AI dengan satu alat: `run_backtest`.
 - `research/` — `fetch_klines.py`, `train_example.py`.
 - `tests/fake_bybit.py` — server Bybit tiruan; dipakai Freqtrade + CCXT asli di `test_freqtrade_e2e.py`.

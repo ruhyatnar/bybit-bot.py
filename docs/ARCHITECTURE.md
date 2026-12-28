@@ -13,7 +13,7 @@ Freqtrade (proses `bot run`)
    ├─ stop dan keluar dijaga bot tiap ±5 detik
    └─ SQLite: order dan trade          data/state.<mode>.json: batas rugi, kill switch, detak jantung
           │                                        │
-          ├──────────────► bot-web (FastAPI, hanya membaca) ◄──────────────┘
+          ├──────────────► bot-web (FastAPI, login) ◄──────────────┘
           └──────────────► FreqUI dan Telegram (bawaan Freqtrade, opsional)
 
 research/ dan bot-agent: data historis saja, tanpa kunci Bybit
@@ -46,7 +46,7 @@ live; **vectorbt** dan **backtesting.py** hanya untuk riset.
 
 - **Stop dijaga bot, bukan bursa.** Freqtrade belum mendukung stoploss on exchange untuk spot Bybit. Jika
   komputer mati atau internet putus, stop tidak jalan. Karena itu bot sebaiknya di VPS dengan restart otomatis
-  dan peringatan jika detak jantung berhenti (Fase 2).
+  dan peringatan jika detak jantung berhenti (`docs/OPERASI.md`).
 - **Hanya satu pasar dan satu posisi.** `max_open_positions` sengaja dibatasi 1.
 - **Satu akun untuk satu bot.** Trade manual di akun yang sama mengacaukan hitungan; pakai sub-akun.
 - **Kill switch juga berlaku di backtest.** Jika strategi rugi 10%, backtest berhenti membuka posisi dari situ,

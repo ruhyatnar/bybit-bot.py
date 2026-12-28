@@ -32,12 +32,12 @@ ide sendiri.
 
 - [ ] `uv run bot run` di mode demo; periksa order pertama di halaman Demo Trading Bybit.
 - [ ] FreqUI: isi `FREQUI_PASSWORD`, jalankan `uv run freqtrade install-ui`, buka http://127.0.0.1:8081.
-- [ ] `bot-web`: login, grafik harga dan posisi (TradingView Lightweight Charts), laba/rugi setelah pajak, tombol
+- [x] `bot-web`: login, grafik harga dan posisi (TradingView Lightweight Charts), laba/rugi setelah pajak, tombol
       kill switch dengan konfirmasi. Tetap hanya di 127.0.0.1; dari ponsel lewat Tailscale.
 - [ ] Telegram: isi token dan chat ID di `.env`.
-- [ ] Layanan systemd atau Docker Compose dengan restart otomatis, dan peringatan jika `updated_at` di
+- [x] Layanan systemd atau Docker Compose dengan restart otomatis, dan peringatan jika `updated_at` di
       `data/state.<mode>.json` lebih tua dari 2 menit saat ada posisi terbuka.
-- [ ] Cadangan harian folder `data/`.
+- [x] Cadangan harian folder `data/` (`bot watch`; lihat `docs/OPERASI.md`).
 - Syarat lulus: bot jalan 4 minggu di demo tanpa campur tangan; tidak ada order ganda; semua stop jalan; pulih
   sendiri setelah restart dan putus koneksi; hasil tidak jauh dari backtest periode yang sama.
 
