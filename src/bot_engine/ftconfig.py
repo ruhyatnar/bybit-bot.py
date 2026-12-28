@@ -12,8 +12,6 @@ from bot_core.costs import freqtrade_fee
 from bot_core.env import KEY_VARS
 from bot_core.state import db_path
 
-STRATEGY = "EmaCrossSpot"
-
 # Hanya variabel sistem ini yang diteruskan ke Freqtrade, ditambah kunci untuk mode yang dipakai.
 SYSTEM_VARS = {
     "PATH", "HOME", "LANG", "LC_ALL", "TZ", "TMPDIR", "TEMP", "TMP", "SYSTEMROOT", "WINDIR",
@@ -29,7 +27,7 @@ def build_config(cfg: BotConfig, mode: Mode, root: Path, env: Mapping[str, str])
     pricing = {"price_side": "other", "use_order_book": True, "order_book_top": 1}
     config: dict[str, Any] = {
         "bot_name": f"bybit-bot-{mode}",
-        "strategy": STRATEGY,
+        "strategy": cfg.strategy_name,
         "timeframe": cfg.timeframe,
         "trading_mode": "spot",
         "margin_mode": "",

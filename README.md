@@ -25,6 +25,7 @@ komputer sendiri dengan harga nyata, tanpa akun dan tanpa kunci.
 | `uv run bot check` | Cek konfigurasi dan kunci tanpa menampilkan nilainya |
 | `uv run bot download` | Unduh lilin historis 2 tahun |
 | `uv run bot backtest` | Backtest dengan biaya dan pajak penjualan |
+| `uv run bot compare data/BTCUSDT_1h.csv` | Bandingkan EMA cross dengan beli lalu simpan, pada dua tarif pajak |
 | `uv run bot run` | Jalankan bot (demo, dryrun, atau live) |
 | `uv run bot status` | Berjalan atau tidak, laba/rugi, kill switch |
 | `uv run bot kill` | Tutup posisi dan berhenti membuka posisi baru |
@@ -32,6 +33,8 @@ komputer sendiri dengan harga nyata, tanpa akun dan tanpa kunci.
 | `uv run bot watch` | Peringatan jika bot mati saat ada posisi, dan cadangan harian |
 | `uv run bot backup` | Cadangkan catatan trade dan keadaan bot sekarang |
 | `uv run bot-web` | Dashboard sendiri di http://127.0.0.1:8080 (isi `WEB_PASSWORD` di `.env` dulu) |
+| `uv run python research/fetch_klines.py` | Unduh lilin ke CSV untuk riset |
+| `uv run python research/train_example.py --csv data/BTCUSDT_1h.csv` | Latih model; maksimal 50 percobaan per studi |
 | `uv run bot-agent data/BTCUSDT_1h.csv` | Agen riset (memakai API berbayar) |
 
 ## Isi
@@ -39,13 +42,13 @@ komputer sendiri dengan harga nyata, tanpa akun dan tanpa kunci.
 | Path | Isi |
 | --- | --- |
 | `CLAUDE.md` | Aturan proyek yang dibaca Claude Code otomatis |
-| `docs/` | Arsitektur, rencana fase, prompt, dependensi |
+| `docs/` | Arsitektur, rencana fase, operasi, deploy, prompt, dependensi |
 | `src/bot_core` | Konfigurasi, RiskGuard, biaya dan pajak, sinyal contoh, backtest sederhana |
 | `src/bot_engine` | Perintah `bot` dan penghubung ke Freqtrade |
 | `src/bot_web` | Dashboard FastAPI: login, grafik, kill switch |
 | `deploy/` | Layanan systemd; caranya di `docs/OPERASI.md` |
 | `src/bot_agent` | Agen riset Pydantic AI + Claude, hanya bisa backtest |
-| `user_data/strategies` | Strategi contoh EMA cross untuk Freqtrade |
+| `user_data/strategies` | `EmaCrossSpot` (contoh) dan `LgbmSpot` (riset, ditolak di live); pilih lewat `strategy_name` |
 | `research/` | Unduh lilin ke CSV, fitur, walk-forward LightGBM |
 | `tests/` | Tes, termasuk Freqtrade asli melawan server Bybit tiruan |
 

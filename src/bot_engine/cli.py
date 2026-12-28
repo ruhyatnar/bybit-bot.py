@@ -10,9 +10,13 @@ import signal
 import subprocess
 import sys
 import time
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+import pandas as pd
+
+from bot_core import backtest
 from bot_core.config import BotConfig, ConfigError, Mode, load_config
 from bot_core.env import (
     KEY_VARS,
@@ -24,7 +28,7 @@ from bot_core.env import (
 )
 from bot_core.state import StateError, activate_kill, kill_path, load_state, state_path
 
-from .ftconfig import STRATEGY, build_config, child_env
+from .ftconfig import build_config, child_env
 from .setup import run_setup
 from .watch import Watcher, backup, telegram_sender
 from .watch import run as run_watch
@@ -79,8 +83,45 @@ def cmd_download(args: argparse.Namespace) -> int:
 
 def cmd_backtest(args: argparse.Namespace) -> int:
     root, cfg, env = load_project()
-    extra = ["--strategy", STRATEGY, "--timerange", _timerange(args.days), "--cache", "none"]
+    extra = [
+        "--strategy",
+        cfg.strategy_name,
+        "--timerange",
+        _timerange(args.days),
+        "--cache",
+        "none",
+    ]
     return _run_freqtrade(root, cfg, Mode.DRYRUN, env, ["backtesting", *extra, *args.extra])
+
+
+def cmd_compare(args: argparse.Namespace) -> int:
+    """Strategi EMA di bot.toml dibanding beli lalu simpan, dengan dua tarif pajak."""
+    root = project_root()
+    cfg = load_config(config_path(root))
+    try:
+        visible, holdout = backtest.split_holdout(backtest.read_csv(args.csv))
+    except (OSError, ValueError) as e:
+        raise ConfigError(f"gagal membaca {args.csv}: {e}") from e
+    if len(visible) <= cfg.strategy.ema_slow:
+        raise ConfigError("data terlalu sedikit untuk periode EMA di config/bot.toml")
+    first, last = (f"{pd.Timestamp(t, unit='ms'):%d-%m-%Y}" for t in visible["ts"].iloc[[0, -1]])
+    print(f"{cfg.symbol} {cfg.timeframe}, {first} sampai {last}. {len(holdout)} lilin terakhir")
+    print("(20%) tidak dipakai, supaya masih ada data yang jujur untuk uji akhir.\n")
+    print(f"{'':<38}{'hasil':>10}{'drawdown':>11}{'trade':>7}{'menang':>8}")
+    for tax in (cfg.risk.sell_tax_rate, 0.0021):
+        risk = replace(cfg.risk, sell_tax_rate=tax)
+        ema = f"EMA {cfg.strategy.ema_fast}/{cfg.strategy.ema_slow}"
+        for name, r in (
+            (ema, backtest.run_ema_cross(visible, cfg.strategy, risk, cfg.capital_usdt)),
+            ("beli lalu simpan", backtest.buy_and_hold(visible, risk, cfg.capital_usdt)),
+        ):
+            print(
+                f"{name + f', pajak {tax:.2%}':<38}{r.return_pct:>+9.2f}%"
+                f"{r.max_drawdown_pct:>10.2f}%{r.trades:>7}{r.win_rate:>8.0%}"
+            )
+    print("\nUkuran posisi EMA dibatasi aturan risiko, sedangkan beli lalu simpan memakai seluruh")
+    print("modal. Bandingkan juga drawdown-nya. Hasil masa lalu tidak menjamin hasil berikutnya.")
+    return 0
 
 
 def cmd_run(args: argparse.Namespace) -> int:
@@ -92,7 +133,7 @@ def cmd_run(args: argparse.Namespace) -> int:
     if kill_path(root).exists() or (state and state.killed):
         print("PERHATIAN: kill switch masih aktif; bot tidak akan membuka posisi baru.")
     print(f"bot: mode {mode}, pasar {cfg.pair}")
-    return _run_freqtrade(root, cfg, mode, env, ["trade", "--strategy", STRATEGY])
+    return _run_freqtrade(root, cfg, mode, env, ["trade", "--strategy", cfg.strategy_name])
 
 
 def cmd_status(args: argparse.Namespace) -> int:
@@ -182,6 +223,8 @@ def main(argv: list[str] | None = None) -> int:
         p = sub.add_parser(name, help=text)
         p.add_argument("--days", type=int, default=730)
         p.add_argument("extra", nargs="*", help="opsi tambahan Freqtrade, tulis setelah --")
+    p = sub.add_parser("compare", help="strategi EMA dibanding beli lalu simpan")
+    p.add_argument("csv", nargs="?", default="data/BTCUSDT_1h.csv")
     sub.add_parser("run", help="jalankan bot sesuai mode di config/bot.toml")
     sub.add_parser("status", help="ringkasan keadaan bot")
     sub.add_parser("kill", help="tutup posisi dan berhenti membuka posisi baru")
@@ -195,7 +238,7 @@ def main(argv: list[str] | None = None) -> int:
     commands = {
         "check": cmd_check, "download": cmd_download, "backtest": cmd_backtest, "run": cmd_run,
         "status": cmd_status, "kill": cmd_kill, "resume": cmd_resume,
-        "watch": cmd_watch, "backup": cmd_backup, "setup": cmd_setup,
+        "watch": cmd_watch, "backup": cmd_backup, "setup": cmd_setup, "compare": cmd_compare,
     }  # fmt: skip
     try:
         return commands[args.command](args)

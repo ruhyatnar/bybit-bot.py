@@ -7,11 +7,17 @@ from datetime import UTC, datetime
 import pandas as pd
 import pytest
 
-from bot_core.backtest import read_csv, run_ema_cross, split_holdout
+from bot_core.backtest import (
+    buy_and_hold,
+    read_csv,
+    run_breakout,
+    run_ema_cross,
+    split_holdout,
+)
 from bot_core.config import ConfigError, LiveNotEnabledError, Mode, parse_config
 from bot_core.costs import buy_cost, freqtrade_fee, sell_proceeds
 from bot_core.risk import RiskGuard
-from bot_core.signals import add_signals
+from bot_core.signals import add_breakout_signals, add_signals
 from helpers import EXAMPLE, random_walk
 
 CFG = parse_config(EXAMPLE)
@@ -141,6 +147,47 @@ def test_backtest_fills_at_next_open_not_signal_close():
     buys = add_signals(df, CFG.strategy)["cross_up"].shift(1, fill_value=False)
     worse.loc[buys, "open"] = worse.loc[buys, "high"]
     assert run_ema_cross(worse, CFG.strategy, CFG.risk, 1000).return_pct < base.return_pct
+
+
+def test_stop_is_always_below_buy_price():
+    df = add_signals(random_walk(3000), CFG.strategy).iloc[10:]
+    assert (df["stop_low"] <= df["low"]).all()
+    # Jika harga dibuka di bawah stop setelah sinyal, entry ditolak dan bukan digeser.
+    gap = random_walk(3000)
+    buys = add_signals(gap, CFG.strategy)["cross_up"].shift(1, fill_value=False)
+    gap.loc[buys, ["open", "high", "low", "close"]] *= 0.5
+    first = int(buys.to_numpy().argmax())
+    assert run_ema_cross(gap[: first + 1], CFG.strategy, CFG.risk, 1000).trades == 0
+    assert run_ema_cross(gap[: first + 1], CFG.strategy, CFG.risk, 1000).return_pct == 0
+
+
+def test_breakout_does_not_look_ahead_and_trades():
+    df = random_walk(600)
+    changed = df.copy()
+    changed.loc[550:, ["open", "high", "low", "close"]] *= 3
+    a, b = add_breakout_signals(df, 20, 10)[:550], add_breakout_signals(changed, 20, 10)[:550]
+    pd.testing.assert_frame_equal(a, b)
+    assert run_breakout(random_walk(3000), 20, 10, CFG.risk, 1000).trades > 5
+
+
+def test_buy_and_hold_pays_fee_and_tax():
+    df = random_walk(100)
+    df[["open", "high", "low", "close"]] = 100.0
+    df.loc[50, "close"] = 80.0
+    df.loc[99, "close"] = 200.0
+    r = buy_and_hold(df, CFG.risk, 1000)
+    assert r.return_pct == pytest.approx((2 * 0.989 / 1.001 - 1) * 100)
+    assert r.max_drawdown_pct == pytest.approx((1 - 0.8 * 0.989 / 1.001) * 100)
+
+
+def test_research_strategy_cannot_go_live():
+    text = EXAMPLE.replace('strategy_name = "EmaCrossSpot"', 'strategy_name = "LgbmSpot"')
+    assert parse_config(text).effective_mode(None) is Mode.DEMO
+    live = parse_config(text.replace('mode = "demo"', 'mode = "live"'))
+    with pytest.raises(ConfigError, match="riset"):
+        live.effective_mode("true")
+    with pytest.raises(ConfigError, match="strategy_name"):
+        parse_config(EXAMPLE.replace('"EmaCrossSpot"', '"Lain"'))
 
 
 def test_flat_market_does_nothing():

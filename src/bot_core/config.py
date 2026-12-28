@@ -30,6 +30,11 @@ class Mode(StrEnum):
     LIVE = "live"
 
 
+STRATEGIES = ("EmaCrossSpot", "LgbmSpot")
+RESEARCH_STRATEGIES = ("LgbmSpot",)
+"""Ditolak di mode live sampai lulus backtest dan 4 minggu demo (docs/BUILD_PLAN.md, Fase 3)."""
+
+
 @dataclass(frozen=True, slots=True)
 class RiskConfig:
     risk_per_trade: float
@@ -58,6 +63,7 @@ class BotConfig:
     strategy: StrategyConfig
     risk: RiskConfig
     mode: Mode = Mode.DEMO
+    strategy_name: str = "EmaCrossSpot"
 
     @property
     def pair(self) -> str:
@@ -72,6 +78,8 @@ class BotConfig:
         """
         if self.mode is Mode.LIVE and live_flag != "true":
             raise LiveNotEnabledError
+        if self.mode is Mode.LIVE and self.strategy_name in RESEARCH_STRATEGIES:
+            raise ConfigError(f"{self.strategy_name} masih strategi riset; belum boleh live")
         return self.mode
 
 
@@ -103,7 +111,7 @@ def parse_config(text: str) -> BotConfig:
         data = tomllib.loads(text)
     except tomllib.TOMLDecodeError as e:
         raise ConfigError(f"konfigurasi tidak valid: {e}") from e
-    known = {"mode", "symbol", "timeframe", "capital_usdt", "strategy", "risk"}
+    known = {"mode", "symbol", "timeframe", "capital_usdt", "strategy", "risk", "strategy_name"}
     if unknown := sorted(data.keys() - known):
         raise ConfigError(f"tidak dikenal: {', '.join(unknown)}")
     try:
@@ -117,11 +125,15 @@ def parse_config(text: str) -> BotConfig:
         raise ConfigError('symbol harus pasangan spot USDT, misalnya "BTCUSDT"')
     if timeframe not in TIMEFRAME_SECONDS:
         raise ConfigError(f"timeframe harus salah satu dari {', '.join(TIMEFRAME_SECONDS)}")
+    strategy_name = data.get("strategy_name", "EmaCrossSpot")
+    if strategy_name not in STRATEGIES:
+        raise ConfigError(f"strategy_name harus salah satu dari {', '.join(STRATEGIES)}")
     capital = data.get("capital_usdt")
     if isinstance(capital, bool) or not isinstance(capital, int | float) or not 0 < capital < 1e9:
         raise ConfigError("capital_usdt harus lebih dari 0")
     cfg = BotConfig(
         mode=mode,
+        strategy_name=strategy_name,
         symbol=symbol,
         timeframe=timeframe,
         capital_usdt=float(capital),

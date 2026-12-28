@@ -15,7 +15,7 @@ from bot_core.state import BotState, StateError, load_state, state_path
 from bot_engine import cli
 from bot_engine.ftconfig import build_config, child_env
 from bot_engine.guard import TradingGuard, assert_run_allowed, pnl_after_tax
-from helpers import EXAMPLE, ROOT, make_project
+from helpers import EXAMPLE, ROOT, make_project, random_walk
 
 CFG = parse_config(EXAMPLE)
 LIVE = EXAMPLE.replace('mode = "demo"', 'mode = "live"')
@@ -251,6 +251,17 @@ def test_freqtrade_process_ends_when_it_cannot_start(tmp_path):
         timeout=60,
     )
     assert done.returncode != 0
+
+
+def test_compare_uses_both_tax_rates_and_locks_holdout(project, tmp_path, capsys):
+    project()
+    csv = tmp_path / "x.csv"
+    random_walk(2000).to_csv(csv, index=False)
+    assert cli.main(["compare", str(csv)]) == 0
+    out = capsys.readouterr().out
+    assert out.count("beli lalu simpan, pajak") == 2 and "pajak 0.21%" in out
+    assert "400 lilin terakhir" in out
+    assert cli.main(["compare", "tidak-ada.csv"]) == 2
 
 
 def test_watch_and_backup_commands(project, capsys):

@@ -58,4 +58,5 @@ ada, lalu nyalakan lagi.
 
 Dashboard hanya mendengar di 127.0.0.1 dan butuh `WEB_PASSWORD` (minimal 12 karakter) di `.env`. Untuk membukanya
 dari ponsel, pasang Tailscale di kedua perangkat lalu jalankan `tailscale serve 8080` di komputer bot. Jangan
-memakai `tailscale funnel`, karena itu membukanya ke internet.
+memakai `tailscale funnel`, karena itu membukanya ke internet. Cara lain dengan domain sendiri ada di
+`docs/DEPLOY.md` (Cloudflare Tunnel dan Access).

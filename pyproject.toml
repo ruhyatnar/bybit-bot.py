@@ -54,7 +54,7 @@ ignore = [
 ]
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["S"]
-"user_data/strategies/*" = ["RUF012"]  # gaya atribut kelas Freqtrade
+"src/bot_engine/strategy.py" = ["RUF012"]  # gaya atribut kelas Freqtrade
 
 [tool.mypy]
 python_version = "3.12"

@@ -20,11 +20,13 @@ ide sendiri.
 
 - [ ] `uv run bot download` lalu `uv run bot backtest`; simpan hasil contoh sebagai pembanding.
 - [ ] Strategi sendiri: rumus sinyal di `bot_core/signals.py`, dipakai strategi Freqtrade dan backtest sederhana.
-- [ ] Tes sinyal: tidak melihat masa depan, dan stop selalu di bawah harga beli.
+- [x] Tes sinyal: tidak melihat masa depan, dan stop selalu di bawah harga beli.
 - [ ] Alat cek kebocoran data Freqtrade bersih (jalankan `bot backtest` dulu, supaya file konfigurasinya ada):
       `uv run freqtrade lookahead-analysis --config data/freqtrade.dryrun.json --strategy EmaCrossSpot` dan perintah
-      yang sama dengan `recursive-analysis`. Lookahead butuh minimal 10 trade di rentang datanya.
-- [ ] Bandingkan dengan beli lalu simpan, dan dengan `sell_tax_rate` 1% serta 0,21%.
+      yang sama dengan `recursive-analysis`. Tambahkan `--timerange`; lookahead butuh minimal 10 trade di
+      rentang itu. (Kedua strategi sudah bersih pada data tiruan; ulangi dengan data sungguhan.)
+- [ ] Bandingkan dengan beli lalu simpan, dan dengan `sell_tax_rate` 1% serta 0,21%: `uv run bot compare data/BTCUSDT_1h.csv`
+      (CSV dari `research/fetch_klines.py`).
 - Syarat lulus: semua tes hijau; backtest 2 tahun menghasilkan laporan (hasil, drawdown, jumlah trade,
   persentase menang) setelah biaya dan pajak.
 
@@ -43,12 +45,13 @@ ide sendiri.
 
 ## Fase 3 — Lab riset ML dan AI agent (bisa paralel dengan Fase 2)
 
-- [ ] `add_features` dipindah ke `bot_core` supaya strategi live dan lab memakai fungsi yang sama.
-- [ ] `research/train_example.py` diperluas: Optuna dengan batas 50 percobaan, catatan semua percobaan di SQLite,
+- [x] `add_features` dipindah ke `bot_core.features` supaya strategi live dan lab memakai fungsi yang sama.
+- [x] `research/train_example.py` diperluas: Optuna dengan batas 50 percobaan, catatan semua percobaan di SQLite,
       20% data terakhir tetap terkunci sampai pilihan akhir.
-- [ ] Strategi yang memuat model LightGBM dari `models/` dan menolak jalan jika daftar fiturnya berbeda.
+- [x] Strategi yang memuat model LightGBM dari `models/` dan menolak jalan jika daftar fiturnya berbeda (`LgbmSpot`;
+      ditolak di mode live).
 - [ ] Bandingkan dengan FreqAI (`freqtrade[freqai]`) jika butuh latih ulang otomatis.
-- [ ] Agen boleh mengusulkan keluarga strategi lain lewat alat backtest baru; tetap tanpa kunci Bybit, tanpa
+- [x] Agen boleh mengusulkan keluarga strategi lain lewat alat backtest baru; tetap tanpa kunci Bybit, tanpa
       menulis file strategi, dan tanpa melihat data uji akhir.
 - Syarat lulus: setiap strategi temuan kembali ke Fase 1 dan 2 (backtest + 4 minggu demo) sebelum boleh live.
 

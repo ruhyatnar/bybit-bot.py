@@ -6,6 +6,8 @@ Ini membuktikan alurnya, bukan sambungan ke Bybit sungguhan.
 from __future__ import annotations
 
 import json
+from dataclasses import replace
+from datetime import timedelta
 from pathlib import Path
 
 import pandas as pd
@@ -18,9 +20,12 @@ from freqtrade.freqtradebot import FreqtradeBot
 from freqtrade.optimize.backtesting import Backtesting
 from freqtrade.persistence import Trade
 
+import train_example as lab
 from bot_core.config import Mode, parse_config
 from bot_core.costs import freqtrade_fee
+from bot_core.features import FEATURES, HORIZON
 from bot_core.journal import read_closed_trades, read_open_trades
+from bot_core.model import ModelInfo, model_path, save_model
 from bot_core.state import chart_path, db_path, kill_path, load_state, state_path
 from bot_engine.ftconfig import build_config
 from fake_bybit import FakeBybit, now_ms
@@ -29,8 +34,10 @@ from helpers import EXAMPLE, candles_ending_in_buy_signal, make_project, random_
 CFG = parse_config(EXAMPLE)
 
 
-def ft_config(root: Path, fake: FakeBybit, mode: Mode, runmode: RunMode, **override) -> dict:
-    config = build_config(CFG, mode, root, {}) | override
+def ft_config(
+    root: Path, fake: FakeBybit, mode: Mode, runmode: RunMode, cfg=CFG, **override
+) -> dict:
+    config = build_config(cfg, mode, root, {}) | override
     config["exchange"] = config["exchange"] | {
         "ccxt_config": fake.ccxt_config(), "enable_ws": False, "key": "KEY", "secret": "SECRET",
     }  # fmt: skip
@@ -49,8 +56,8 @@ def root(tmp_path, monkeypatch) -> Path:
     return project
 
 
-def start_bot(root: Path, fake: FakeBybit) -> FreqtradeBot:
-    bot = FreqtradeBot(ft_config(root, fake, Mode.DEMO, RunMode.LIVE))
+def start_bot(root: Path, fake: FakeBybit, cfg=CFG) -> FreqtradeBot:
+    bot = FreqtradeBot(ft_config(root, fake, Mode.DEMO, RunMode.LIVE, cfg))
     bot.startup()
     return bot
 
@@ -158,6 +165,47 @@ def test_freqtrade_direct_live_is_refused(root, monkeypatch, flag):
         config = ft_config(root, fake, Mode.LIVE, RunMode.LIVE)
         with pytest.raises(OperationalException, match="ditolak"):
             FreqtradeBot(config)
+        assert fake.orders == []
+
+
+# --- Strategi riset LightGBM ---
+
+LGBM = EXAMPLE.replace('strategy_name = "EmaCrossSpot"', 'strategy_name = "LgbmSpot"')
+
+
+def install_model(root: Path, trained_until: int, **change) -> None:
+    """Model sungguhan dengan ambang sangat rendah, jadi selalu memberi sinyal beli."""
+    df = lab.add_label(lab.add_features(lab.synthetic(800)), 0.0)
+    booster = lab.fit(df, lab.DEFAULTS | {"n_estimators": 5}).booster_
+    info = ModelInfo(FEATURES, HORIZON, "BTCUSDT", "1h", 0.0001, trained_until)
+    save_model(booster, replace(info, **change), model_path(root))
+    (root / "config" / "bot.toml").write_text(LGBM, encoding="utf-8")
+
+
+def test_lgbm_strategy_uses_guard_and_exits_after_horizon(root):
+    with FakeBybit(candles_ending_in_buy_signal(now_ms())) as fake:
+        install_model(root, trained_until=0)
+        bot = start_bot(root, fake, parse_config(LGBM))
+        loop(bot, 2)
+        trade = Trade.get_trades_proxy(is_open=True)[0]
+        stop = min(c[3] for c in fake.candles[:-1][-10:])
+        per_unit = fake.price - stop + fake.price * (0.002 + 0.01)
+        assert trade.amount * per_unit == pytest.approx(5.0, rel=0.01)
+        loop(bot)
+        assert len(fake.orders) == 1  # belum waktunya keluar
+        trade.open_date -= timedelta(hours=HORIZON)
+        Trade.commit()
+        loop(bot, 2)
+        assert Trade.get_trades_proxy(is_open=False)[0].exit_reason == "horizon"
+
+
+def test_lgbm_refuses_wrong_model_and_never_trades_on_training_data(root):
+    with FakeBybit(candles_ending_in_buy_signal(now_ms())) as fake:
+        install_model(root, trained_until=0, timeframe="4h")
+        with pytest.raises(OperationalException, match="model ditolak"):
+            start_bot(root, fake, parse_config(LGBM))
+        install_model(root, trained_until=now_ms())
+        loop(start_bot(root, fake, parse_config(LGBM)), 2)
         assert fake.orders == []
 
 

@@ -23,7 +23,10 @@ def test_agent_only_has_backtest_tool_and_trials_are_capped():
         seen["tools"] = [t.name for t in info.function_tools]
         if len(messages) > 1:
             return ModelResponse(parts=[TextPart("laporan")])
-        calls = [ToolCallPart("run_backtest", {"fast": 5 + i, "slow": 50}) for i in range(20)]
+        calls = [ToolCallPart("run_backtest", {"fast": 5 + i, "slow": 50}) for i in range(5)]
+        calls += [
+            ToolCallPart("run_breakout_backtest", {"entry": 20 + i, "exit_": 10}) for i in range(15)
+        ]
         return ModelResponse(parts=calls)
 
     lab = mod.make_lab(random_walk(1000), CFG)
@@ -31,7 +34,7 @@ def test_agent_only_has_backtest_tool_and_trials_are_capped():
         "uji", deps=lab, model=FunctionModel(model), usage_limits=mod.LIMITS
     )
     assert result.output == "laporan"
-    assert seen["tools"] == ["run_backtest"]
+    assert sorted(seen["tools"]) == ["run_backtest", "run_breakout_backtest"]
     assert len(lab.trials) == mod.MAX_TRIALS
 
 
@@ -64,4 +67,5 @@ def test_bad_parameters_do_not_use_a_trial(fast, slow):
         deps = mod.make_lab(random_walk(500), CFG)
 
     assert "ditolak" in mod.run_backtest(Ctx, fast, slow)
+    assert "ditolak" in mod.run_breakout_backtest(Ctx, slow + 400, fast)
     assert Ctx.deps.trials == []
