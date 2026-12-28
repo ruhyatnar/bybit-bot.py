@@ -36,7 +36,7 @@ _TRENDING: list[dict[str, Any]] = [
     {
         "method": "PercentChangePairList",
         "sort_direction": "desc",
-        "min_value": 0,
+        # Tanpa batas bawah: saat pasar turun, "naik saja" tidak menyisakan pair sama sekali.
         "max_value": 25,  # batas atas supaya tidak mengejar lonjakan harga
         "number_assets": 8,
     },

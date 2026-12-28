@@ -682,7 +682,8 @@ def test_trending_two_signals_make_one_order_for_the_top_gainer(root):
     cfg = use_config(root, TRENDING)
     with trending_exchange() as fake:
         bot = start_trend_bot(root, fake, cfg)
-        assert bot.pairlists.whitelist == ["ETH/USDT", "BTC/USDT"]
+        # Urut menurut kenaikan harian. DOWNER (-2%) ikut: filter tak lagi membuang yang turun.
+        assert bot.pairlists.whitelist == ["ETH/USDT", "BTC/USDT", "DOWNER/USDT"]
         loop(bot)
         for pair in ("ETH/USDT", "BTC/USDT"):
             df, _ = bot.dataprovider.get_analyzed_dataframe(pair, "1h")
@@ -713,8 +714,10 @@ def test_held_pair_that_left_the_trending_list_still_gets_its_exit(root):
         loop(bot, 2)
         assert [o["symbol"] for o in fake.orders] == ["ETHUSDT"]
 
+        # Semua pasar di atas batas 25%: keluar dari daftar, kecuali posisi yang sedang dipegang.
         eth = fake.markets["ETHUSDT"]
-        eth.change = fake.markets["BTCUSDT"].change = -0.02
+        for market in fake.markets.values():
+            market.change = 0.30
         PairListManager._get_cached_tickers.cache.clear()
         bot.pairlists._pairlist_handlers[0]._pair_cache.clear()
         loop(bot, 2)

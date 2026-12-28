@@ -405,7 +405,9 @@ def test_trending_chain_filters_by_volume_age_spread_and_capped_change():
         assert (rule["info_key"], rule["info_compare_value"]) == ("info.symbolType", kind)
     assert age["min_days_listed"] == 30
     assert spread["max_spread_ratio"] == 0.002
-    assert (change["sort_direction"], change["min_value"], change["max_value"]) == ("desc", 0, 25)
+    # Tanpa batas bawah: saat pasar turun, filter "naik saja" tidak menyisakan pair sama sekali.
+    assert "min_value" not in change
+    assert (change["sort_direction"], change["max_value"]) == ("desc", 25)
     assert change["number_assets"] == 8
     assert pair_whitelist(parse_config(TRENDING)) == []
 
