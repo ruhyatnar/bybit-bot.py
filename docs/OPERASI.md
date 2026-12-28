@@ -22,6 +22,9 @@ systemctl --user enable --now bybit-bot bybit-bot-watch bybit-bot-web
 sudo loginctl enable-linger "$USER"    # tetap jalan setelah logout dan setelah komputer restart
 ```
 
+`sudo loginctl enable-linger "$USER"` wajib dijalankan supaya layanan tetap jalan setelah logout. Tanpa itu,
+layanan berhenti saat pengguna logout. Cek statusnya dengan `loginctl show-user "$USER" -p Linger`.
+
 WSL 2 butuh `systemd=true` di bagian `[boot]` pada `/etc/wsl.conf`, dan bot ikut mati saat Windows mati atau tidur.
 
 Satu-satunya tampilan web adalah dashboard `bybit-bot-web`; API web Freqtrade tidak dinyalakan.
@@ -30,6 +33,19 @@ Satu-satunya tampilan web adalah dashboard `bybit-bot-web`; API web Freqtrade ti
 
 Satu posisi terbuka; banyak pasar hanya di demo (`pair_mode = "trending"` di `config/bot.toml`). Aturannya ada
 di `docs/ARCHITECTURE.md`, bagian "Aturan pasar". Setelah mengubah `pair_mode`, restart `bybit-bot`.
+
+## Jaringan
+
+Bot butuh akses langsung ke `api.bybit.com` (live) atau `api-demo.bybit.com` (demo). Cek dari terminal:
+
+```bash
+getent hosts api-demo.bybit.com
+curl -m 10 https://api-demo.bybit.com/v5/market/time
+```
+
+Jika nama host itu mengarah ke halaman blokir ISP atau `curl` gagal, bot tidak bisa jalan dari jaringan itu.
+Freqtrade akan berhenti dengan pesan "Could not load markets" dan systemd mencoba lagi tiap 20 detik. Hentikan
+layanan bot dengan `systemctl --user stop bybit-bot`, lalu jalankan bot di VPS.
 
 ## Sehari-hari
 
@@ -50,13 +66,29 @@ detak jantung lama masih terlihat baru. Selama itu stop tidak dijaga.
 pesan Telegram, mengulanginya tiap 30 menit, dan memberi kabar saat pulih. Butuh `TELEGRAM_BOT_TOKEN` dan
 `TELEGRAM_CHAT_ID`; tanpa itu peringatan hanya masuk ke log. Cek sekali: `uv run bot watch --once`.
 
+Tanpa Telegram, peringatan hanya tercatat di `journalctl --user -u bybit-bot-watch`. Karena itu, buka
+dashboard atau jalankan `uv run bot status` minimal sekali sehari, terutama saat ada posisi terbuka.
+
 Pengawas berjalan di komputer yang sama. Jika komputernya mati atau internetnya putus, tidak ada pesan yang terkirim.
 
 ## Cadangan
 
 `bot watch` membuat satu `backups/data-<waktu>.zip` per hari (UTC) dan menyimpan 14 yang terbaru. Isinya catatan
 trade, keadaan bot, dan file kill switch. Lilin tidak ikut karena bisa diunduh lagi, dan `.env` tidak pernah ikut.
-Salin folder `backups/` ke tempat lain; cadangan di disk yang sama hilang bersama disknya.
+Salin folder `backups/` ke tempat lain secara berkala; cadangan di disk yang sama hilang bersama disknya.
+Contoh dengan `rsync` ke disk lain atau komputer lain lewat SSH (`user@host:path`):
+
+```bash
+rsync -a backups/ <tujuan>/bybit-bot-backups/
+```
+
+Untuk menyalin otomatis setiap hari, tambahkan baris ini lewat `crontab -e`:
+
+```cron
+30 1 * * * rsync -a ~/bybit-bot.py/backups/ <tujuan>/
+```
+
+`.env` tidak ada di dalam cadangan dan jangan disalin bersama folder cadangan.
 
 Memulihkan: hentikan `bybit-bot`, ekstrak zip ke `data/`, hapus `trades.<mode>.sqlite-wal` dan `-shm` yang lama jika
 ada, lalu nyalakan lagi.

@@ -3,8 +3,8 @@
 Semua angka sudah dipotong biaya 0,1% per order dan pajak penjualan 1%. Modal simulasi 1.000 USDT dengan risiko
 0,5% per trade. Hasil masa lalu tidak menjamin hasil berikutnya.
 
-**Status 28 Des 2026: belum ada strategi yang terbukti layak untuk uang sungguhan.** Demo memakai `EmaCrossSpot`
-hanya untuk menguji order, stop, dan pemulihan.
+**Status 28 Des 2026: belum ada strategi yang terbukti layak untuk uang sungguhan.** Demo memakai `TrendSpot`
+dengan `pair_mode = "trending"` (sejak 28 Des 2026), tetap hanya untuk menguji alur order.
 
 ## Strategi contoh: EMA 20/50, 1 jam
 
@@ -37,6 +37,20 @@ pasar; enam trade terlalu sedikit untuk membuktikan apa pun.
 Aturan yang gugur ini tetap dipasang sebagai `BreakoutSpot` (ditolak di live) supaya jalur Fase 1 lengkap: sinyal
 sendiri, backtest, dan laporan (`docs/FASE1.md`). Itu tidak mengubah kesimpulan di atas.
 
+## Putaran 3: data Bybit 1 jam, diunduh 28 Des 2026 (tanpa uji baru)
+
+Diunduh dari endpoint publik Bybit (`research/fetch_klines.py`, 730 hari) ke `user_data/`, yang tidak di-commit:
+
+| Pair | Lilin | Rentang (UTC) | Celah | Duplikat |
+| --- | --- | --- | --- | --- |
+| BTCUSDT 1 jam | 17.519 | 28 Des 2024 17:00 sampai 28 Des 2026 15:00 | 0 | 0 |
+| ETHUSDT 1 jam | 17.519 | 28 Des 2024 17:00 sampai 28 Des 2026 15:00 | 0 | 0 |
+
+Tidak ada aturan baru yang diuji di data ini. Seluruh rentangnya sudah dipakai: Putaran 1 memakai 28 Des 2024
+sampai 4 Agu 2026, dan uji akhir memakai 23 Nov 2025 sampai 28 Des 2026. Menguji aturan lain di sini akan memilih
+strategi dari data yang sudah terlihat. Data ini hanya disimpan untuk riset yang memang punya data baru, misalnya
+data setelah 28 Des 2026 atau demo.
+
 ## Untuk riset berikutnya
 
 - Data sampai 28 Des 2026 sudah terpakai. Dua aturan lain yang lolos di atas tidak boleh "diuji akhir" di data yang sama.
@@ -57,6 +71,7 @@ diterima maupun ditolak. Backtest tidak menulis apa pun. Kolomnya:
 | `allowed`, `reason` | diterima pengaman atau tidak; alasan penolakan (kosong jika diterima) |
 | `stake_usdt`, `rate`, `stop` | nilai order (0 jika ditolak), harga saat keputusan, stop |
 | `features` | nilai `bot_core.features.FEATURES` pada lilin itu; `null` jika tidak bisa dihitung |
+| `shadow_p_up` | peluang naik bayangan dari `models/lgbm.txt` pada lilin yang sama; `null` jika model belum ada, ditolak `SignalModel` (fitur/pasar/timeframe tidak cocok), pair bukan pasar latih model, atau perhitungan gagal |
 
 Cara membacanya:
 
@@ -67,3 +82,62 @@ Cara membacanya:
   (bisa terulang setelah restart).
 - Sinyal yang tidak pernah sampai ke pengaman tidak tercatat, misalnya saat posisi sudah penuh atau pair terkunci.
   Error di kode pengaman hanya masuk log.
+- `shadow_p_up` murni pengamatan: model dimuat sekali saat strategi dibuat, tidak pernah memblokir, dan tidak mengubah
+  `allowed` maupun `stake_usdt`. Pada `pair_mode = "trending"`, validasi pasar `SignalModel` tidak dilemahkan: jika
+  model dilatih untuk `symbol` di config (misalnya `BTCUSDT`), hanya pair itu yang mendapat skor dan pair lain berisi
+  `null`. Karena folder `models/` saat ini kosong, nilai kolom ini di produksi akan `null` sampai pemilik melatih model.
+  Batasan: strategi selain `LgbmSpot` hanya memuat `ema_slow * 4` lilin pemanasan, sedangkan fitur model memakai
+  `WARMUP` (200 lilin). Jika `ema_slow * 4` lebih kecil, fitur di lilin-lilin awal bisa berbeda dari data latih.
+
+## Jurnal whitelist (`data/pairs.<mode>.jsonl`)
+
+Di demo, dry-run, dan live, daftar whitelist aktif (`current_whitelist()`) ditulis ke `data/pairs.<mode>.jsonl`
+saat daftar berubah dibanding baris terakhir yang ditulis proses itu, dan minimal sekali per hari UTC. Backtest tidak
+menulis apa pun. Error saat menulis hanya masuk log dan tidak memengaruhi trading. Kolomnya:
+
+| Kolom | Isi |
+| --- | --- |
+| `ts_ms` | waktu pencatatan (UTC, milidetik) |
+| `mode`, `timeframe` | mode bot dan ukuran lilin |
+| `pairs` | daftar pair aktif yang sudah diurutkan dan tanpa duplikat |
+
+### Menggabungkan pair untuk backtest Freqtrade
+
+Syarat evaluasi Fase 2 membutuhkan daftar pair statis untuk periode yang sama. Ambil gabungan pair unik dari rentang
+tanggal UTC inklusif (tanpa jaringan) dengan:
+
+```bash
+uv run python research/pairs_from_journal.py --file data/pairs.demo.jsonl \
+    --start 2026-12-28 --end 2027-01-25
+```
+
+Skrip mencetak pair dipisahkan spasi (siap diteruskan ke opsi `-p` / `--pairs` Freqtrade).
+
+Opsi CLI di bawah sudah dicek lewat `uv run freqtrade download-data --help` dan
+`uv run freqtrade backtesting --help` (Freqtrade 2026.11):
+
+1. Siapkan file konfigurasi dry-run statis terpisah (jangan ubah `config/bot.toml` saat bot demo berjalan;
+   `bot backtest` sengaja menolak `pair_mode = "trending"`), dengan `pairlists: [{"method": "StaticPairList"}]`,
+   `dry_run: true`, dan `fee` dari `bot_core.costs.freqtrade_fee` agar biaya + pajak penjualan 1% tetap terhitung.
+2. Unduh lilin untuk seluruh pair pada rentang itu (batas akhir `--timerange` Freqtrade adalah pukul 00:00 UTC tanggal
+   akhir, jadi majukan satu hari agar hari terakhir ikut tercakup):
+
+```bash
+PAIRS="$(uv run python research/pairs_from_journal.py --file data/pairs.demo.jsonl \
+    --start 2026-12-28 --end 2027-01-25)"
+uv run freqtrade download-data -c /path/ke/config-statis.json -t 1h \
+    --timerange 20261228-20270126 -p $PAIRS
+```
+
+3. Jalankan backtest statis tanpa `--enable-dynamic-pairlist`:
+
+```bash
+uv run freqtrade backtesting -c /path/ke/config-statis.json -s TrendSpot -i 1h \
+    --timerange 20261228-20270126 --cache none -p $PAIRS
+```
+
+Catatan: jika `config/bot.toml` sendiri memakai `pair_mode = "static"`, langkah 3 bisa diganti
+`uv run bot backtest -- --timerange 20261228-20270126 --pairs $PAIRS`. `bot backtest` selalu menambah `--timerange`
+730 hari terakhir (`--days`), jadi `--timerange` yang diteruskan setelah `--` harus dipakai (opsi terakhir yang menang).
+Backtest ini menjalankan **gabungan** semua pair sepanjang seluruh periode, bukan hanya pada hari masing-masing pair masuk daftar trending, jadi hasilnya adalah
+pendekatan untuk pembanding — bukan putaran ulang persis dari filter dinamis.

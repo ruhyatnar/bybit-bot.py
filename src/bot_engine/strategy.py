@@ -5,6 +5,7 @@ callback di sini gagal tertutup.
 """
 
 import logging
+import math
 import re
 from datetime import UTC, datetime
 from typing import Any
@@ -15,13 +16,14 @@ from freqtrade.persistence import Trade
 from freqtrade.strategy import IStrategy, stoploss_from_absolute
 from pandas import DataFrame
 
-from bot_core.config import TIMEFRAME_SECONDS
+from bot_core.config import TIMEFRAME_SECONDS, ConfigError
 from bot_core.env import load_project
 from bot_core.features import add_features
+from bot_core.model import SignalModel, model_path
 from bot_core.pairs import require_pair
-from bot_core.signal_journal import append, signal_record
+from bot_core.signal_journal import append, pairs_record, signal_record
 from bot_core.signals import add_signals
-from bot_core.state import chart_path, kill_path, signals_path, state_path, write_json
+from bot_core.state import chart_path, kill_path, pairs_path, signals_path, state_path, write_json
 
 from .guard import TradingGuard, assert_run_allowed, pnl_after_tax
 
@@ -64,9 +66,12 @@ class GuardedSpotStrategy(IStrategy):
             raise OperationalException(str(e)) from e
         self._chart_file = chart_path(root, self.bot_cfg.mode)
         self._signal_file = signals_path(root, self.bot_cfg.mode)
+        self._pairs_file = pairs_path(root, self.bot_cfg.mode)
         self._journaled: dict[str, tuple[Any, ...]] = {}
+        self._pairs_journaled: tuple[str, list[str]] | None = None
         self.tax_in_fee = bool(config.get("dry_run", True))
         self.trading = trading
+        self._shadow_model = self._load_shadow_model() if trading else None
         self.startup_candle_count = self.warmup_candles()
         self._stops: dict[int, float] = {}
         self._kill_sent = False
@@ -148,6 +153,55 @@ class GuardedSpotStrategy(IStrategy):
         self._tick(current_time)
         if self.trading:
             self._write_chart()
+            self._journal_pairs(current_time)
+
+    def _journal_pairs(self, now: datetime) -> None:
+        """Catat whitelist pair aktif saat berubah atau minimal sekali sehari (UTC).
+
+        Hanya pengamatan: gagal di sini hanya masuk log dan tidak memengaruhi trading.
+        """
+        try:
+            record = pairs_record(
+                now=now,
+                mode=self.bot_cfg.mode,
+                timeframe=self.timeframe,
+                pairs=self.dp.current_whitelist(),
+            )
+            key = (now.astimezone(UTC).date().isoformat(), record["pairs"])
+            if self._pairs_journaled == key:
+                return
+            if append(self._pairs_file, record):
+                self._pairs_journaled = key
+        except Exception:
+            logger.exception("Jurnal whitelist pair gagal; trading tidak berubah")
+
+    def _load_shadow_model(self) -> SignalModel | None:
+        """Muat model LightGBM bayangan sekali saat start. Gagal memuat hanya masuk log."""
+        try:
+            path = model_path(self.project_root)
+            if not path.exists():
+                logger.info("Model bayangan %s tidak ada; shadow_p_up diisi null", path.name)
+                return None
+            return SignalModel(path, self.bot_cfg)
+        except ConfigError as e:
+            logger.warning("Model bayangan tidak dimuat (%s); shadow_p_up diisi null", e)
+        except Exception:
+            logger.exception("Model bayangan gagal dimuat; shadow_p_up diisi null")
+        return None
+
+    def _shadow_score(self, pair: str, df: DataFrame) -> float | None:
+        """Peluang naik bayangan pada lilin terakhir. Gagal di sini hanya menghasilkan None."""
+        model = self._shadow_model
+        if model is None:
+            return None
+        if pair.replace("/", "") != model.info.symbol or self.timeframe != model.info.timeframe:
+            return None
+        try:
+            value = float(model.probability(df).iloc[-1])
+        except Exception:
+            logger.exception("Skor bayangan gagal dihitung; shadow_p_up diisi null")
+            return None
+        return value if math.isfinite(value) else None
 
     def custom_stake_amount(
         self, pair: str, current_time: datetime, current_rate: float, proposed_stake: float,
@@ -202,6 +256,7 @@ class GuardedSpotStrategy(IStrategy):
                 stop=stop,
                 candle_open=candle_open,
                 candle=add_features(df).iloc[-1].to_dict(),
+                shadow_p_up=self._shadow_score(pair, df),
             )
             if append(self._signal_file, record):
                 self._journaled[pair] = key

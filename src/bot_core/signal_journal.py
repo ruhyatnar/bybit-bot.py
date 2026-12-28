@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 import logging
 import math
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -29,6 +29,7 @@ def _number(value: Any) -> float | None:
 def signal_record(
     *, now: datetime, pair: str, timeframe: str, mode: str, reason: str, allowed: bool,
     stake_usdt: float, rate: float, stop: float, candle_open: datetime, candle: Mapping[Any, Any],
+    shadow_p_up: float | None = None,
 ) -> dict[str, Any]:  # fmt: skip
     """`candle` = lilin tutup yang dipakai keputusan; hanya kolom FEATURES yang ada yang disalin."""
     return {
@@ -43,6 +44,19 @@ def signal_record(
         "rate": _number(rate),
         "stop": _number(stop),
         "features": {name: _number(candle[name]) for name in FEATURES if name in candle},
+        "shadow_p_up": None if shadow_p_up is None else _number(shadow_p_up),
+    }
+
+
+def pairs_record(
+    *, now: datetime, mode: str, timeframe: str, pairs: Iterable[str]
+) -> dict[str, Any]:
+    """Baris jurnal whitelist pair aktif; daftar diurutkan dan dideduplikasi."""
+    return {
+        "ts_ms": int(now.timestamp() * 1000),
+        "mode": mode,
+        "timeframe": timeframe,
+        "pairs": sorted({require_pair(pair) for pair in pairs}),
     }
 
 
@@ -55,6 +69,6 @@ def append(path: Path, record: Mapping[str, Any]) -> bool:
             file.write(line)
             file.flush()
     except OSError:
-        logger.exception("Jurnal sinyal gagal ditulis")
+        logger.exception("Jurnal %s gagal ditulis", path.name)
         return False
     return True

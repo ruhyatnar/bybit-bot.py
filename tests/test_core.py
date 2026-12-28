@@ -20,7 +20,7 @@ from bot_core.config import ConfigError, LiveNotEnabledError, Mode, PairMode, pa
 from bot_core.costs import buy_cost, freqtrade_fee, sell_proceeds
 from bot_core.pairs import pair_blacklist, pair_whitelist, pairlists, require_pair
 from bot_core.risk import RiskGuard
-from bot_core.signal_journal import append, signal_record
+from bot_core.signal_journal import append, pairs_record, signal_record
 from bot_core.signals import (
     add_breakout_signals,
     add_random_signals,
@@ -28,6 +28,7 @@ from bot_core.signals import (
     add_trend_signals,
     candle_draws,
 )
+from bot_core.state import pairs_path, signals_path
 from helpers import BREAKOUT, EXAMPLE, RANDOM, TREND, TRENDING, random_walk
 
 CFG = parse_config(EXAMPLE)
@@ -523,14 +524,38 @@ def test_signal_record_fields_and_nan_becomes_null():
         "rate": 100.0,
         "stop": 95.0,
         "features": {"ret_1": 0.01, "ret_4": None},  # hanya kolom FEATURES yang ada
+        "shadow_p_up": None,
     }
-    rejected = journal_record(allowed=False, stop=float("nan"), rate=np.float64("inf"))
-    assert rejected["stop"] is None and rejected["rate"] is None
+    scored = journal_record(shadow_p_up=0.625)
+    assert scored["shadow_p_up"] == pytest.approx(0.625)
+    rejected = journal_record(
+        allowed=False, stop=float("nan"), rate=np.float64("inf"), shadow_p_up=float("nan")
+    )
+    assert rejected["stop"] is None and rejected["rate"] is None and rejected["shadow_p_up"] is None
 
 
 def test_signal_record_refuses_a_malformed_pair():
     with pytest.raises(ValueError, match="pair"):
         journal_record(pair="../../.env")
+
+
+def test_pairs_path_matches_signals_path(tmp_path):
+    assert signals_path(tmp_path, "demo") == tmp_path / "data" / "signals.demo.jsonl"
+    assert pairs_path(tmp_path, "demo") == tmp_path / "data" / "pairs.demo.jsonl"
+
+
+def test_pairs_record_sorts_deduplicates_and_validates():
+    now = datetime(2026, 1, 1, 12, 0, 5, tzinfo=UTC)
+    assert pairs_record(
+        now=now, mode="demo", timeframe="1h", pairs=["ETH/USDT", "BTC/USDT", "ETH/USDT"]
+    ) == {
+        "ts_ms": 1_767_268_805_000,
+        "mode": "demo",
+        "timeframe": "1h",
+        "pairs": ["BTC/USDT", "ETH/USDT"],
+    }
+    with pytest.raises(ValueError, match="pair"):
+        pairs_record(now=now, mode="demo", timeframe="1h", pairs=["BTC/USDT", "../x"])
 
 
 def test_journal_appends_one_json_line_per_call(tmp_path):

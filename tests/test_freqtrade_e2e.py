@@ -6,6 +6,7 @@ Ini membuktikan alurnya, bukan sambungan ke Bybit sungguhan.
 from __future__ import annotations
 
 import json
+import logging
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -28,7 +29,7 @@ from bot_core.config import Mode, parse_config
 from bot_core.costs import freqtrade_fee
 from bot_core.features import FEATURES, HORIZON
 from bot_core.journal import read_closed_trades, read_open_trades
-from bot_core.model import ModelInfo, model_path, save_model
+from bot_core.model import ModelInfo, SignalModel, model_path, save_model
 from bot_core.signals import add_breakout_signals, add_random_signals, add_trend_signals
 from bot_core.state import chart_path, db_path, kill_path, load_state, state_path
 from bot_engine.ftconfig import build_config
@@ -211,6 +212,7 @@ def test_accepted_entry_is_journalled_with_decision_candle(root):
         assert list(line["features"]) == FEATURES
         closes = [c[4] for c in fake.candles[:-1]]
         assert line["features"]["ret_1"] == pytest.approx(closes[-1] / closes[-2] - 1)
+        assert line["shadow_p_up"] is None
 
 
 @pytest.mark.parametrize("why", ["kill switch aktif", "batas rugi harian tercapai"])
@@ -254,6 +256,150 @@ def test_journal_failure_does_not_block_the_order(root):
         bot = start_bot(root, fake)
         loop(bot, 2)
         assert [o["side"] for o in fake.orders] == ["Buy"]
+
+
+def pairs_journal(root: Path) -> list[dict]:
+    path = root / "data" / "pairs.demo.jsonl"
+    if not path.exists():
+        return []
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+
+
+def save_shadow_model(root: Path, **change) -> None:
+    df = lab.add_label(lab.add_features(lab.synthetic(800)), 0.0)
+    booster = lab.fit(df, lab.DEFAULTS | {"n_estimators": 5}).booster_
+    info = ModelInfo(FEATURES, HORIZON, "BTCUSDT", "1h", 0.55, 0)
+    save_model(booster, replace(info, **change), model_path(root))
+
+
+def test_whitelist_is_journalled_on_change_and_new_utc_day(root, monkeypatch):
+    cfg = use_config(root, TRENDING)
+    with trending_exchange() as fake:
+        bot = start_trend_bot(root, fake, cfg)
+        day1 = datetime(2026, 12, 28, 12, 0, tzinfo=UTC)
+        bot.strategy.bot_loop_start(day1)
+        (first,) = pairs_journal(root)
+        assert first == {
+            "ts_ms": int(day1.timestamp() * 1000),
+            "mode": "demo",
+            "timeframe": "1h",
+            "pairs": ["BTC/USDT", "DOWNER/USDT", "ETH/USDT"],
+        }
+
+        # Urutan berbeda pada hari UTC yang sama tidak menambah baris baru.
+        monkeypatch.setattr(
+            bot.strategy.dp, "current_whitelist", lambda: ["ETH/USDT", "DOWNER/USDT", "BTC/USDT"]
+        )
+        bot.strategy.bot_loop_start(day1 + timedelta(minutes=10))
+        assert len(pairs_journal(root)) == 1
+
+        # Daftar berubah -> dicatat lagi.
+        monkeypatch.setattr(bot.strategy.dp, "current_whitelist", lambda: ["ETH/USDT", "BTC/USDT"])
+        t_change = day1 + timedelta(minutes=20)
+        bot.strategy.bot_loop_start(t_change)
+        rows = pairs_journal(root)
+        assert len(rows) == 2 and rows[-1]["pairs"] == ["BTC/USDT", "ETH/USDT"]
+        assert rows[-1]["ts_ms"] == int(t_change.timestamp() * 1000)
+
+        # Hari UTC berikutnya dengan daftar sama -> dicatat sekali lagi.
+        day2 = day1 + timedelta(days=1)
+        bot.strategy.bot_loop_start(day2)
+        rows = pairs_journal(root)
+        assert len(rows) == 3 and rows[-1]["ts_ms"] == int(day2.timestamp() * 1000)
+
+
+def test_pairs_journal_failure_does_not_stop_trading(root):
+    (root / "data" / "pairs.demo.jsonl").mkdir()  # tidak bisa ditulis
+    with FakeBybit(candles_ending_in_buy_signal(now_ms())) as fake:
+        bot = start_bot(root, fake)
+        loop(bot, 2)
+        assert [o["side"] for o in fake.orders] == ["Buy"]
+
+
+def test_shadow_score_is_logged_and_failure_changes_neither_stake_nor_order(root, monkeypatch):
+    save_shadow_model(root)
+    with FakeBybit(candles_ending_in_buy_signal(now_ms())) as fake:
+        bot = start_bot(root, fake)
+        loop(bot, 2)
+        (first,) = journal(root)
+        df, _ = bot.strategy.dp.get_analyzed_dataframe("BTC/USDT", "1h")
+        expected_p = float(SignalModel(model_path(root), CFG).probability(df).iloc[-1])
+        assert 0.0 <= first["shadow_p_up"] <= 1.0
+        assert first["shadow_p_up"] == pytest.approx(expected_p)
+
+        # Error saat menghitung skor bayangan hanya membuat shadow_p_up null, stake tetap sama.
+        Trade.get_trades_proxy(is_open=True)[0].is_open = False
+        Trade.commit()
+        bot.strategy.guard.tick(datetime.now(UTC), 0.0, 0)
+        bot.strategy._journaled.clear()
+        expected_stake = stake_now(bot, fake.price)
+        assert expected_stake > 0
+
+        def boom(*args, **kwargs):
+            raise RuntimeError("skor rusak")
+
+        monkeypatch.setattr(bot.strategy._shadow_model, "probability", boom)
+        bot.strategy._journaled.clear()
+        assert stake_now(bot, fake.price) == expected_stake
+        last = journal(root)[-1]
+        assert last["allowed"] is True and last["stake_usdt"] == pytest.approx(expected_stake)
+        assert last["shadow_p_up"] is None
+
+
+def test_shadow_model_load_error_does_not_stop_the_strategy(root, monkeypatch):
+    """Error saat mengecek file model (mis. izin ditolak) hanya membuat shadow_p_up null."""
+
+    class BrokenPath:
+        name = "lgbm.txt"
+
+        def exists(self):
+            raise PermissionError("tidak boleh membaca")
+
+    monkeypatch.setattr("bot_engine.strategy.model_path", lambda _root: BrokenPath())
+    with FakeBybit(candles_ending_in_buy_signal(now_ms())) as fake:
+        bot = start_bot(root, fake)
+        loop(bot, 2)
+        assert [o["side"] for o in fake.orders] == ["Buy"]
+        (line,) = journal(root)
+        assert line["allowed"] is True and line["shadow_p_up"] is None
+
+
+@pytest.mark.parametrize("mismatched", [False, True])
+def test_shadow_score_is_null_and_logged_once_when_model_missing_or_mismatched(
+    root, caplog, mismatched
+):
+    if mismatched:
+        save_shadow_model(root, timeframe="4h")
+    with (
+        caplog.at_level(logging.INFO, logger="bot.strategy"),
+        FakeBybit(candles_ending_in_buy_signal(now_ms())) as fake,
+    ):
+        bot = start_bot(root, fake)
+        loop(bot, 3)
+        assert [o["side"] for o in fake.orders] == ["Buy"]
+        (line,) = journal(root)
+        assert line["shadow_p_up"] is None
+        bot.strategy._journaled.clear()
+        stake_now(bot, fake.price)
+    messages = [r.getMessage() for r in caplog.records if "Model bayangan" in r.getMessage()]
+    assert len(messages) == 1
+
+
+def test_shadow_score_is_null_for_other_pair_in_trending_mode(root):
+    cfg = use_config(root, TRENDING)
+    save_shadow_model(root)
+    with trending_exchange() as fake:
+        bot = start_trend_bot(root, fake, cfg)
+        loop(bot, 2)
+        assert [o["symbol"] for o in fake.orders] == ["ETHUSDT"]
+        (eth_row,) = journal(root)
+        assert eth_row["pair"] == "ETH/USDT" and eth_row["shadow_p_up"] is None
+
+        # Pair yang cocok dengan model (BTC/USDT) tetap mendapat skor bayangan.
+        stake_now(bot, fake.price, "BTC/USDT")
+        btc_row = journal(root)[-1]
+        assert btc_row["pair"] == "BTC/USDT"
+        assert 0.0 <= btc_row["shadow_p_up"] <= 1.0
 
 
 def test_nothing_is_journalled_for_pairs_that_were_never_evaluated(root):
@@ -340,6 +486,7 @@ def test_backtest_counts_fee_and_sell_tax(root):
     assert trades["profit_ratio"].to_numpy() == pytest.approx(expected.to_numpy(), abs=1e-6)
     assert (trades["stake_amount"] <= 950).all()
     assert not list((root / "data").glob("signals.*"))  # backtest tidak mengisi jurnal
+    assert not list((root / "data").glob("pairs.*"))  # backtest tidak mengisi jurnal whitelist
 
 
 # --- Strategi sendiri: penembusan 4 jam ---

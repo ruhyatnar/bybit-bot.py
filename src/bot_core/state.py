@@ -89,6 +89,11 @@ def signals_path(root: Path, mode: str) -> Path:
     return root / "data" / f"signals.{mode}.jsonl"
 
 
+def pairs_path(root: Path, mode: str) -> Path:
+    """Jurnal whitelist pair aktif harian, satu JSON per baris."""
+    return root / "data" / f"pairs.{mode}.jsonl"
+
+
 def chart_path(root: Path, mode: str) -> Path:
     """Lilin terakhir yang dilihat strategi, ditulis bot untuk dashboard."""
     return root / "data" / f"chart.{mode}.json"
