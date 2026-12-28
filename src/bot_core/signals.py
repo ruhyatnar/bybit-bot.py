@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
+
+import numpy as np
 import pandas as pd
 
 from .config import StrategyConfig
@@ -45,4 +48,28 @@ def add_breakout_signals(df: pd.DataFrame, entry: int, exit_: int) -> pd.DataFra
     df["cross_up"] = above & ~above.shift(1, fill_value=False)
     df["cross_down"] = below
     df["stop_low"] = df["low"].rolling(exit_).min()
+    return df
+
+
+def candle_draws(open_ms: Iterable[int]) -> np.ndarray:
+    """Satu angka acak [0, 1) per lilin, hanya ditentukan oleh waktu bukanya (milidetik UTC)."""
+    return np.array([np.random.default_rng(int(ms)).random() for ms in open_ms], dtype=float)
+
+
+def add_random_signals(
+    df: pd.DataFrame, cfg: StrategyConfig, p_entry: float = 0.1, p_exit: float = 0.1
+) -> pd.DataFrame:
+    """Sinyal ACAK untuk menguji alur order (RandomSpot). Bukan strategi.
+
+    Menambahkan cross_up, cross_down, dan stop_low (sama seperti add_signals). Waktu lilin diambil
+    dari kolom `ts` (backtest) atau `date` (Freqtrade), jadi lilin yang sama memberi sinyal yang
+    sama sesudah restart. Satu undian dipakai untuk keduanya: ujung bawah = beli, ujung atas = jual,
+    sehingga satu lilin tidak pernah membawa keduanya selama p_entry + p_exit <= 1.
+    """
+    df = df.copy()
+    ms = df["ts"] if "ts" in df else df["date"].astype("datetime64[ms, UTC]").astype("int64")
+    draws = candle_draws(ms)
+    df["cross_up"] = draws < p_entry
+    df["cross_down"] = draws >= 1 - p_exit
+    df["stop_low"] = df["low"].rolling(cfg.stop_lookback).min()
     return df

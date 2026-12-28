@@ -16,6 +16,7 @@ $('form').addEventListener('submit', async event => {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({password: $('password').value}),
+      signal: AbortSignal.timeout(8000),
     });
     if (r.ok) { location.replace('/'); return; }
     $('error').textContent = (await r.json()).detail;

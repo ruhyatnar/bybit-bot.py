@@ -98,8 +98,10 @@ def cmd_compare(args: argparse.Namespace) -> int:
     """Strategi di bot.toml dibanding beli lalu simpan, dengan dua tarif pajak."""
     root = project_root()
     cfg = load_config(config_path(root))
-    if cfg.strategy_name == "LgbmSpot":
-        raise ConfigError("LgbmSpot tidak punya backtest sederhana; pakai `bot backtest`")
+    if cfg.strategy_name in ("LgbmSpot", "RandomSpot"):
+        raise ConfigError(
+            f"{cfg.strategy_name} tidak punya backtest sederhana; pakai `bot backtest`"
+        )
     csv = args.csv or str(root / "data" / f"{cfg.symbol}_{cfg.timeframe}.csv")
     try:
         visible, holdout = backtest.split_holdout(backtest.read_csv(csv))

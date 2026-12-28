@@ -4,6 +4,7 @@ import math
 from dataclasses import replace
 from datetime import UTC, datetime
 
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -17,8 +18,8 @@ from bot_core.backtest import (
 from bot_core.config import ConfigError, LiveNotEnabledError, Mode, parse_config
 from bot_core.costs import buy_cost, freqtrade_fee, sell_proceeds
 from bot_core.risk import RiskGuard
-from bot_core.signals import add_breakout_signals, add_signals
-from helpers import BREAKOUT, EXAMPLE, random_walk
+from bot_core.signals import add_breakout_signals, add_random_signals, add_signals, candle_draws
+from helpers import BREAKOUT, EXAMPLE, RANDOM, random_walk
 
 CFG = parse_config(EXAMPLE)
 NO_TAX = replace(CFG.risk, sell_tax_rate=0.0)
@@ -260,3 +261,56 @@ def test_breakout_channel_uses_only_earlier_candles():
     out = add_breakout_signals(df, 100, 50)
     assert out["channel_high"].iloc[300] == df["high"].iloc[200:300].max()
     assert out["channel_low"].iloc[300] == df["low"].iloc[250:300].min()
+
+
+# --- RandomSpot: hanya untuk menguji alur order ---
+
+
+def test_random_strategy_runs_in_demo_but_never_live():
+    assert parse_config(RANDOM).effective_mode(None) is Mode.DEMO
+    live = parse_config(RANDOM.replace('mode = "demo"', 'mode = "live"'))
+    with pytest.raises(ConfigError, match="riset"):
+        live.effective_mode("true")
+
+
+def test_random_draw_depends_only_on_candle_time():
+    df = random_walk(600)
+    draws = candle_draws(df["ts"])
+    np.testing.assert_array_equal(draws, candle_draws(df["ts"].tolist()))
+    # Jendela data lain (seperti sesudah restart) memberi undian yang sama untuk lilin yang sama.
+    np.testing.assert_array_equal(draws[200:], candle_draws(df["ts"].iloc[200:]))
+    assert ((draws >= 0) & (draws < 1)).all() and len(set(draws)) == len(df)
+
+
+def test_random_signals_do_not_look_ahead():
+    df = random_walk(600)
+    changed = df.copy()
+    changed.loc[550:, ["open", "high", "low", "close"]] *= 3
+    columns = ["cross_up", "cross_down", "stop_low"]
+    a = add_random_signals(df, CFG.strategy)[columns]
+    b = add_random_signals(changed, CFG.strategy)[columns]
+    pd.testing.assert_frame_equal(a[:550], b[:550])
+    # Lilin baru tidak mengubah baris lama.
+    pd.testing.assert_frame_equal(add_random_signals(df[:550], CFG.strategy)[columns], a[:550])
+    lowest = df["low"].rolling(CFG.strategy.stop_lookback).min()
+    np.testing.assert_array_equal(a["stop_low"], lowest)
+
+
+def test_random_signals_are_the_same_from_ts_and_from_freqtrade_date():
+    df = random_walk(500)
+    dated = df.drop(columns="ts").assign(
+        date=pd.to_datetime(df["ts"], unit="ms", utc=True).astype("datetime64[ms, UTC]")
+    )
+    a, b = add_random_signals(df, CFG.strategy), add_random_signals(dated, CFG.strategy)
+    for column in ("cross_up", "cross_down"):
+        np.testing.assert_array_equal(a[column], b[column])
+
+
+def test_random_signal_rate_follows_probability():
+    out = add_random_signals(random_walk(4000), CFG.strategy)
+    assert 0.07 <= out["cross_up"].mean() <= 0.13
+    assert 0.07 <= out["cross_down"].mean() <= 0.13
+    assert not (out["cross_up"] & out["cross_down"]).any()
+    often = add_random_signals(random_walk(4000), CFG.strategy, p_entry=0.5, p_exit=0.3)
+    assert 0.45 <= often["cross_up"].mean() <= 0.55
+    assert 0.25 <= often["cross_down"].mean() <= 0.35

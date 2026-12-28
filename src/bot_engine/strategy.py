@@ -48,7 +48,9 @@ class GuardedSpotStrategy(IStrategy):
             # RunMode.LIVE = Freqtrade mengirim order ke bursa (demo maupun live).
             trading = config.get("runmode") in (RunMode.LIVE, RunMode.DRY_RUN)
             if trading:
-                assert_run_allowed(self.bot_cfg, config, env.get("LIVE_TRADING_ENABLED"))
+                assert_run_allowed(
+                    self.bot_cfg, config, env.get("LIVE_TRADING_ENABLED"), type(self).__name__
+                )
             self.guard = TradingGuard(
                 self.bot_cfg,
                 state_path(root, self.bot_cfg.mode) if trading else None,

@@ -12,19 +12,31 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
-from bot_core.config import TIMEFRAME_SECONDS, BotConfig, ConfigError, Mode
+from bot_core.config import (
+    RESEARCH_STRATEGIES,
+    TIMEFRAME_SECONDS,
+    BotConfig,
+    ConfigError,
+    Mode,
+)
 from bot_core.risk import RiskGuard
 from bot_core.state import BotState, load_state
 
 logger = logging.getLogger("bot.guard")
 
 
-def assert_run_allowed(cfg: BotConfig, ft: dict[str, Any], live_flag: str | None) -> None:
+def assert_run_allowed(
+    cfg: BotConfig, ft: dict[str, Any], live_flag: str | None, strategy: str
+) -> None:
     """Tolak jalan jika konfigurasi Freqtrade tidak cocok dengan mode di config/bot.toml.
 
-    Dipanggil dari dalam strategi, jadi tetap berlaku walau `freqtrade trade` dijalankan langsung.
+    `strategy` adalah strategi yang benar-benar dimuat Freqtrade. Ia bisa berbeda dari
+    `strategy_name` di bot.toml kalau `freqtrade trade --strategy` dipakai langsung, jadi
+    penolakan strategi riset dicek di sini juga.
     """
     mode = cfg.effective_mode(live_flag)
+    if mode is Mode.LIVE and strategy in RESEARCH_STRATEGIES:
+        raise ConfigError(f"ditolak: {strategy} masih strategi riset; belum boleh live")
     exchange = ft.get("exchange", {})
     demo = exchange.get("demo_trading") is True
     actual = Mode.DRYRUN if ft.get("dry_run", True) else Mode.DEMO if demo else Mode.LIVE

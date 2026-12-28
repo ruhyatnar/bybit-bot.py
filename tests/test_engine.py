@@ -15,7 +15,7 @@ from bot_core.state import BotState, StateError, load_state, state_path
 from bot_engine import cli
 from bot_engine.ftconfig import build_config, child_env
 from bot_engine.guard import TradingGuard, assert_run_allowed, pnl_after_tax
-from helpers import BREAKOUT, EXAMPLE, ROOT, make_project, random_walk
+from helpers import BREAKOUT, EXAMPLE, RANDOM, ROOT, make_project, random_walk
 
 CFG = parse_config(EXAMPLE)
 LIVE = EXAMPLE.replace('mode = "demo"', 'mode = "live"')
@@ -151,9 +151,9 @@ def test_ui_and_telegram_are_off_without_credentials(tmp_path):
 )
 def test_strategy_refuses_mismatched_freqtrade_config(tmp_path, change):
     good = build_config(CFG, Mode.DEMO, tmp_path, {})
-    assert_run_allowed(CFG, good, None)
+    assert_run_allowed(CFG, good, None, "EmaCrossSpot")
     with pytest.raises(ConfigError, match="ditolak"):
-        assert_run_allowed(CFG, good | change, "true")
+        assert_run_allowed(CFG, good | change, "true", "EmaCrossSpot")
 
 
 def stake(guard, **change):
@@ -289,6 +289,12 @@ def test_compare_refuses_strategy_without_a_simple_backtest(project, capsys):
     assert "LgbmSpot" in capsys.readouterr().err
 
 
+def test_compare_refuses_random_strategy_instead_of_reporting_ema(project, capsys):
+    project(RANDOM)
+    assert cli.main(["compare"]) == 2
+    assert "RandomSpot" in capsys.readouterr().err
+
+
 def test_watch_and_backup_commands(project, capsys):
     root, calls = project(EXAMPLE, DEMO_KEYS)
     assert cli.main(["watch", "--once"]) == 0
@@ -333,3 +339,30 @@ def test_systemd_units_run_existing_commands():
     for text in units.values():
         assert "Restart=always" in text and "LIVE_TRADING_ENABLED" not in text
         assert "resume" not in text and "kill" not in text.replace("KillMode", "")
+
+
+@pytest.mark.parametrize("name", ["RandomSpot", "LgbmSpot", "BreakoutSpot"])
+def test_research_strategy_loaded_by_freqtrade_cannot_run_live(name):
+    """Yang dicek adalah strategi yang benar-benar dimuat, bukan yang tertulis di bot.toml."""
+    live = parse_config(
+        EXAMPLE.replace('mode = "demo"', 'mode = "live"')
+    )  # strategy_name EmaCrossSpot
+    ft = {
+        "dry_run": False,
+        "exchange": {"name": "bybit", "demo_trading": False, "pair_whitelist": ["BTC/USDT"]},
+        "trading_mode": "spot",
+        "max_open_trades": 1,
+    }
+    with pytest.raises(ConfigError, match="riset"):
+        assert_run_allowed(live, ft, "true", name)
+
+
+def test_main_strategy_may_run_live_when_flags_are_set():
+    live = parse_config(EXAMPLE.replace('mode = "demo"', 'mode = "live"'))
+    ft = {
+        "dry_run": False,
+        "exchange": {"name": "bybit", "demo_trading": False, "pair_whitelist": ["BTC/USDT"]},
+        "trading_mode": "spot",
+        "max_open_trades": 1,
+    }
+    assert_run_allowed(live, ft, "true", "EmaCrossSpot")  # tidak melempar

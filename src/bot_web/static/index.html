@@ -24,13 +24,13 @@
   <main>
     <p id="offline" class="notice" role="alert" hidden></p>
     <section class="state" id="state">
-      <div aria-live="polite">
-        <h1 id="headline">Memuat keadaan bot…</h1>
+      <div>
+        <h1 id="headline" tabindex="-1" aria-live="polite">Memuat keadaan bot…</h1>
         <p id="detail"></p>
       </div>
       <div class="kill" id="kill-box" hidden>
         <button type="button" class="danger" id="kill">Nyalakan kill switch</button>
-        <p class="small" id="kill-note">Menjual posisi yang terbuka dan menghentikan pembelian baru.</p>
+        <p class="small" id="kill-note" role="status">Menjual posisi yang terbuka dan menghentikan pembelian baru.</p>
       </div>
     </section>
 
@@ -59,7 +59,7 @@
         <div>
           <div class="head">
             <h2 id="price-title">Harga dan transaksi bot</h2>
-            <div class="ranges" id="ranges" role="group" aria-label="Rentang grafik">
+            <div class="ranges" id="ranges" role="group" aria-label="Rentang grafik" hidden>
               <button type="button" data-bars="72" aria-pressed="false">72 lilin</button>
               <button type="button" data-bars="200" aria-pressed="true">200 lilin</button>
               <button type="button" data-bars="0" aria-pressed="false">Semua</button>
@@ -101,10 +101,10 @@
   </main>
 </div>
 
-<dialog id="kill-dialog" aria-labelledby="kill-title" aria-describedby="kill-effect">
+<dialog id="kill-dialog" aria-labelledby="kill-title" aria-describedby="kill-effect kill-permanent">
   <h2 id="kill-title">Nyalakan kill switch?</h2>
   <p id="kill-effect"></p>
-  <p>Dashboard tidak bisa mematikannya lagi. Itu hanya lewat terminal: <code>uv run bot resume</code>.</p>
+  <p id="kill-permanent">Dashboard tidak bisa mematikannya lagi. Itu hanya lewat terminal: <code>uv run bot resume</code>.</p>
   <p id="kill-error" class="down" role="alert"></p>
   <div class="buttons">
     <button type="button" id="kill-cancel" autofocus>Batal</button>

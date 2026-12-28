@@ -30,8 +30,8 @@ class Mode(StrEnum):
     LIVE = "live"
 
 
-STRATEGIES = ("EmaCrossSpot", "BreakoutSpot", "LgbmSpot")
-RESEARCH_STRATEGIES = ("BreakoutSpot", "LgbmSpot")
+STRATEGIES = ("EmaCrossSpot", "BreakoutSpot", "LgbmSpot", "RandomSpot")
+RESEARCH_STRATEGIES = ("BreakoutSpot", "LgbmSpot", "RandomSpot")
 """Ditolak di mode live sampai lulus backtest dan 4 minggu demo (docs/BUILD_PLAN.md, Fase 3)."""
 BREAKOUT_TIMEFRAME = "4h"
 

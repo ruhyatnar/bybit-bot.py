@@ -41,6 +41,11 @@ function setText(id, text, className) {
 function element(tag, text, props = {}) {
   return Object.assign(document.createElement(tag), {textContent: text}, props);
 }
+// Isi yang sama tidak diganti, supaya teks yang dipilih dan posisi pembaca layar tidak hilang tiap 10 detik.
+function replaceChanged(el, ...nodes) {
+  if (nodes.length === el.childNodes.length && nodes.every((n, i) => n.isEqualNode(el.childNodes[i]))) return;
+  el.replaceChildren(...nodes);
+}
 
 // --- Server ---
 
@@ -63,6 +68,7 @@ const reason = e => (e instanceof TypeError || e.name === 'TimeoutError'
 // --- Keadaan bot ---
 
 let current = null;
+let fresh = false; // false jika pembacaan status terakhir gagal
 
 function describe(s) {
   const open = s.positions.length > 0;
@@ -100,10 +106,10 @@ function showLimit(name, {used, limit}) {
 
 function showPositions(s) {
   if (!s.positions.length) {
-    $('position').replaceChildren(element('p', 'Tidak ada.', {className: 'muted'}));
+    replaceChanged($('position'), element('p', 'Tidak ada.', {className: 'muted'}));
     return;
   }
-  $('position').replaceChildren(...s.positions.map(p => {
+  replaceChanged($('position'), ...s.positions.map(p => {
     const list = element('dl', '', {className: 'facts'});
     const facts = [
       ['Jumlah', `${coin(p.amount)} ${p.pair.split('/')[0]}`],
@@ -119,6 +125,7 @@ function showPositions(s) {
 
 function showStatus(s) {
   current = s;
+  fresh = true;
   const view = describe(s);
   $('state').classList.toggle('alarm', Boolean(view.alarm));
   setText('headline', view.title);
@@ -127,6 +134,7 @@ function showStatus(s) {
   setText('market', `${s.symbol} ${s.timeframe}`);
   setText('mode', MODES[s.mode] || s.mode, s.live_trading ? 'down' : 'muted');
   $('kill-box').hidden = s.kill_switch;
+  $('kill').hidden = false;
   setText('kill-note', s.running ? 'Menjual posisi yang terbuka dan menghentikan pembelian baru.'
     : 'Bot tidak berjalan, jadi tombol ini hanya mencegah pembelian saat bot dinyalakan lagi.');
 
@@ -314,7 +322,7 @@ function showTable(trades) {
   setText('trades-empty', 'Belum ada trade selesai.');
   $('more').hidden = trades.length <= ROWS;
   setText('more', showAll ? `Tampilkan ${ROWS} terbaru` : `Tampilkan semua (${trades.length})`);
-  $('rows').replaceChildren(...(showAll ? trades : trades.slice(0, ROWS)).map(t => {
+  replaceChanged($('rows'), ...(showAll ? trades : trades.slice(0, ROWS)).map(t => {
     const row = element('tr', '');
     const cells = [
       ['Ditutup', dateTime(utc(t.close_date)), ''],
@@ -350,10 +358,15 @@ async function refresh() {
   } else lastGood = new Date();
 
   if (status.status === 'fulfilled') showStatus(status.value);
-  else if (!current) {
+  else {
+    fresh = false;
+    // Kill switch hanya menulis satu file, jadi tetap ditawarkan walau keadaan tidak terbaca.
+    $('kill-box').hidden = false;
+  }
+  if (status.status === 'rejected' && !current) {
     setText('headline', 'Keadaan bot tidak terbaca');
     setText('detail', 'Halaman ini mencoba lagi tiap 10 detik.');
-  } else {
+  } else if (status.status === 'rejected') {
     // Jangan biarkan kalimat "berjalan" yang lama terlihat seperti keadaan sekarang.
     $('state').classList.remove('alarm');
     setText('headline', 'Keadaan bot sekarang tidak diketahui');
@@ -419,27 +432,46 @@ $('logout').addEventListener('click', async () => {
   catch (e) { $('offline').hidden = false; setText('offline', `Gagal keluar. ${reason(e)}`); }
 });
 
-$('kill').addEventListener('click', () => {
+function killEffect() {
+  if (!fresh) return 'Keadaan bot tidak terbaca, jadi posisinya tidak diketahui. Bot yang berjalan akan menjual '
+    + 'posisi terbuka dan berhenti membeli. Periksa juga posisi di Bybit.';
   const held = current.positions.map(p => `${coin(p.amount)} ${p.pair.split('/')[0]}`).join(', ');
-  setText('kill-effect', !current.running
-    ? 'Bot sedang tidak berjalan, jadi tidak ada yang dijual sekarang.'
-      + (held ? ` Jual sendiri ${held} di Bybit.` : ' Bot tidak akan membeli saat dinyalakan lagi.')
-    : held ? `Bot akan menjual ${held} di harga pasar dan berhenti membeli.`
-      : 'Bot berhenti membeli. Tidak ada posisi yang perlu dijual.');
+  if (!current.running) return 'Bot sedang tidak berjalan, jadi tidak ada yang dijual sekarang.'
+    + (held ? ` Jual sendiri ${held} di Bybit.` : ' Bot tidak akan membeli saat dinyalakan lagi.');
+  return held ? `Bot akan menjual ${held} di harga pasar dan berhenti membeli.`
+    : 'Bot berhenti membeli. Tidak ada posisi yang perlu dijual.';
+}
+
+// Selama permintaan berjalan, "Batal" dimatikan karena tidak bisa membatalkan apa pun.
+function sending(active) {
+  $('kill-confirm').disabled = $('kill-cancel').disabled = active;
+  setText('kill-confirm', active ? 'Menyalakan…' : 'Nyalakan kill switch');
+}
+
+$('kill').addEventListener('click', () => {
+  setText('kill-effect', killEffect());
   setText('kill-error', '');
   $('kill-dialog').showModal();
 });
 $('kill-cancel').addEventListener('click', () => $('kill-dialog').close());
 $('kill-confirm').addEventListener('click', async () => {
-  const button = $('kill-confirm');
-  button.disabled = true;
+  sending(true);
   try {
     await call('/api/kill', {confirm: true});
     $('kill-dialog').close();
     await refresh();
+    // Kotaknya masih tampak berarti keadaan baru tidak terbaca: konfirmasi di sini.
+    if (!$('kill-box').hidden) {
+      $('kill').hidden = true;
+      setText('kill-note', 'Kill switch sudah dinyalakan.');
+    }
+    $('headline').focus();
   } catch (e) {
     setText('kill-error', `Kill switch belum tentu menyala. ${reason(e)} Cadangan lewat terminal: uv run bot kill`);
-  } finally { button.disabled = false; }
+    // Escape bisa menutup dialog saat permintaan berjalan; kegagalannya harus tetap terlihat.
+    if (!$('kill-dialog').open) $('kill-dialog').showModal();
+  } finally { sending(false); }
+  if ($('kill-dialog').open) $('kill-cancel').focus();
 });
 
 pressRange();

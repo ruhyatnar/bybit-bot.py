@@ -3,6 +3,7 @@ from __future__ import annotations
 import sqlite3
 import time
 from datetime import UTC, datetime
+from html.parser import HTMLParser
 
 import pytest
 from fastapi.testclient import TestClient
@@ -176,6 +177,40 @@ def test_kill_needs_confirmation_and_cannot_be_undone_from_web(client, tmp_path)
     assert kill_path(tmp_path).exists()
     assert client.delete("/api/kill").status_code == 405
     assert client.post("/api/resume").status_code == 404
+
+
+# --- Tampilan (struktur berkas statis) ---
+
+
+class Tags(HTMLParser):
+    """Atribut setiap elemen ber-id."""
+
+    def __init__(self, html: str) -> None:
+        super().__init__()
+        self.by_id: dict[str, dict[str, str | None]] = {}
+        self.feed(html)
+
+    def handle_starttag(self, tag, attrs):
+        attributes = dict(attrs)
+        if key := attributes.get("id"):
+            self.by_id[key] = {**attributes, "tag": tag}
+
+
+def test_screen_reader_hears_state_and_that_kill_is_permanent(client):
+    html = client.get("/").text
+    tags = Tags(html).by_id
+    # Hanya judul yang diumumkan: rincian berisi "N detik lalu" yang berubah tiap 10 detik.
+    assert tags["headline"]["aria-live"] == "polite"
+    assert html.count("aria-live") == 1
+    assert tags["headline"]["tabindex"] == "-1"  # tujuan fokus setelah kill switch menyala
+    assert tags["kill-note"]["role"] == "status"
+    described = tags["kill-dialog"]["aria-describedby"].split()
+    assert described == ["kill-effect", "kill-permanent"]
+    assert "uv run bot resume" in html.split('id="kill-permanent"')[1].split("</p>")[0]
+
+
+def test_chart_range_buttons_wait_for_candles(client):
+    assert "hidden" in Tags(client.get("/").text).by_id["ranges"]
 
 
 # --- Menjalankan server ---

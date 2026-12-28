@@ -104,3 +104,17 @@ def candles_ending_in_breakout(now_ms: int, low: float = 40_000.0) -> list[tuple
     rows += [(50_000.0, 51_005.0, 49_995.0, 51_000.0), (51_000.0, 51_005.0, 50_995.0, 51_000.0)]
     first = now_ms // bar * bar - (len(rows) - 1) * bar
     return [(first + i * bar, *r, 3.0) for i, r in enumerate(rows)]
+
+
+RANDOM = EXAMPLE.replace('strategy_name = "EmaCrossSpot"', 'strategy_name = "RandomSpot"')
+
+
+def candles_flat_with_dip(now_ms: int, low: float = 49_000.0) -> list[tuple]:
+    """Datar 500 lilin 1 jam dengan satu jatuhan ke `low` di dalam 10 lilin tutup terakhir.
+
+    Baris terakhir adalah lilin yang masih berjalan; sinyal RandomSpot dibaca dari lilin sebelumnya.
+    """
+    rows = [(50_000.0, 50_005.0, 49_995.0, 50_000.0)] * 500
+    rows[-5] = (50_000.0, 50_005.0, low, 50_000.0)
+    first = now_ms // HOUR * HOUR - (len(rows) - 1) * HOUR
+    return [(first + i * HOUR, *r, 3.0) for i, r in enumerate(rows)]
