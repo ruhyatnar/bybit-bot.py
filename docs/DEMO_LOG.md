@@ -97,6 +97,10 @@ Isi bagian "Catatan kejadian" setiap kali kondisi berubah (order, stop, restart,
 4. Jika kill switch aktif sebelum 4 minggu: butir kill switch lulus, tetapi bot berhenti sampai
    pemilik menjalankan `uv run bot resume`. Pemilik menentukan apakah hitungan 4 minggu diulang.
 5. Telegram atau cek dashboard harian untuk peringatan.
+6. `bybit-bot.service` di COS masih `enabled` (diamati 29 Des 2026, 22:55 WIB): berulang restart karena
+   `RequestTimeout` ke `api-demo.bybit.com`. Jika jaringan COS tersambung ke Bybit (misalnya lewat WARP), bot itu
+   bisa memakai kunci demo yang sama dengan VPS, padahal butir 1 melarangnya. Belum dinonaktifkan; menunggu
+   keputusan pemilik.
 
 ## Catatan kejadian
 

@@ -66,6 +66,8 @@ ide sendiri. Laporan lengkap: `docs/FASE1.md`.
       ditolak di mode live).
 - [x] Jurnal sinyal (langkah pertama): setiap upaya entry dicatat ke `data/signals.<mode>.jsonl` beserta fitur
       dan alasan diterima atau ditolak. Hanya mengamati; tidak mengubah stake atau keputusan.
+- [x] `bot-agent` memakai login Claude Pro (penyedia `claude-agent`) sebagai default; kunci API Anthropic hanya
+      lewat `--provider anthropic`. Tes offline lulus; panggilan nyata dengan login belum diuji (`docs/RISET.md`).
 - [ ] Tinjauan `bot-agent` pada 80% data tertua tanpa kunci Bybit (langkah berikutnya).
 - [ ] Skor LightGBM mode bayangan di tiap keputusan, tanpa pernah memblokir (kolom `shadow_p_up` sudah ada
       dan tetap `null` selama `models/lgbm.txt` belum ada; Fase 3 ditunda sementara).

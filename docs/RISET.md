@@ -51,6 +51,63 @@ sampai 4 Agu 2026, dan uji akhir memakai 23 Nov 2025 sampai 28 Des 2026. Menguji
 strategi dari data yang sudah terlihat. Data ini hanya disimpan untuk riset yang memang punya data baru, misalnya
 data setelah 28 Des 2026 atau demo.
 
+## Agen riset `bot-agent` (29 Des 2026)
+
+Penyedia default `claude-agent` memakai login Claude Pro pemilik lewat Claude Code resmi (`claude auth login`).
+Kode proyek tidak membaca atau menyimpan kredensial Claude. Kunci API Anthropic tetap tersedia lewat
+`--provider anthropic` (berbayar per pemakaian).
+
+Syarat pemakaian (ketentuan Anthropic, dicek 29 Des 2026 di `code.claude.com/docs/en/legal-and-compliance`):
+
+- Langganan hanya untuk pemakaian pribadi dan manual. Jangan dijadwalkan sebagai layanan 24 jam, dan jangan
+  dibagikan ke orang lain. Produk untuk pengguna lain harus memakai kunci API.
+- Anthropic tidak menyebut Pydantic AI secara khusus, dan bisa menindak pelanggaran tanpa pemberitahuan. Kesimpulan
+  kepatuhan ini berasal dari aturan umum, bukan dari pernyataan khusus.
+
+Pengaman yang sudah ada:
+
+- `scrub_env()` menghapus `BYBIT_*`, `TELEGRAM_*`, `WEB_*`, dan `FREQUI_*` dari lingkungan sebelum agen berjalan,
+  karena SDK mewarisi seluruh lingkungan ke proses `claude`.
+- `cwd` diarahkan ke folder kosong sementara, bukan root proyek yang berisi `.env` dan data.
+- Provider mengosongkan `ANTHROPIC_API_KEY` dan variabel API atau cloud lain, sehingga tidak tertagih API tanpa sengaja.
+- Tool bawaan Claude Code dan MCP milik pengguna dimatikan oleh pydantic-ai. Hanya dua alat backtest yang tersedia.
+- Claude Code yang terpasang 2.1.358, di atas minimum 2.1.248.
+- Batas: proses `claude` tetap berjalan sebagai user OS yang sama. Isolasi tingkat OS belum ada.
+
+Perilaku yang perlu diketahui:
+
+- `temperature`, `top_p`, `timeout`, dan sejenisnya diabaikan. `max_tokens` tetap berlaku.
+- Setiap run memakai kuota Pro. Batas percobaan (`MAX_TRIALS` 8) dan `request_limit` tetap berlaku.
+- Laporan berupa teks biasa, bukan output terstruktur.
+
+Status verifikasi:
+
+- Tes offline dengan model tiruan: `tests/test_agent.py` 11 lulus; suite penuh 308 lulus. `ruff format`,
+  `ruff check`, dan `mypy` bersih.
+- Tanpa kuota: tanpa login, `bot-agent` keluar dengan kode 1 dan pesan petunjuk `claude auth login`. Error itu
+  terpetakan sebagai `ModelAPIError`.
+- **Belum diuji:** panggilan nyata dengan login Pro. Belum diketahui apakah Claude Code menerima nama model
+  `claude-sonnet-5-5`.
+
+Cara menjalankan (manual, sesekali):
+
+```bash
+claude auth login
+uv run bot-agent user_data/BTCUSDT_1h.csv                       # claude-agent (default)
+uv run bot-agent user_data/BTCUSDT_1h.csv --provider anthropic  # API berbayar
+```
+
+CSV contoh ada di `user_data/` (hasil `research/fetch_klines.py`). Argumen default di kode, `data/BTCUSDT_1h.csv`,
+belum punya file. Berikan path secara eksplisit.
+
+Langkah berikutnya:
+
+1. Uji nyata satu kali dengan login Pro, setelah pemilik menyetujui pemakaian kuota. Catat hasil dan kode keluarnya
+   di sini.
+2. Ubah argumen default CSV di `src/bot_agent/agent.py` (beserta docstring) ke `user_data/`, bila pemilik setuju.
+3. Tinjauan `bot-agent` pada 80% data tertua (item di `docs/BUILD_PLAN.md`). Fase 3 tetap ditunda sampai minimal
+   25 Jan 2027 (`docs/RISET_RIG.md`).
+
 ## Untuk riset berikutnya
 
 - Data sampai 28 Des 2026 sudah terpakai. Dua aturan lain yang lolos di atas tidak boleh "diuji akhir" di data yang sama.
