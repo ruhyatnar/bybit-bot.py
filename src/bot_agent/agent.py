@@ -3,7 +3,10 @@
 Tidak punya kunci Bybit, tidak bisa mengubah aturan risiko, dan tidak bisa menyalakan strategi.
 Jumlah percobaan dibatasi di kode, dan 20% data terakhir tidak pernah dilihatnya.
 
-Jalankan: uv run bot-agent data/BTCUSDT_1h.csv   (memakai API berbayar)
+Jalankan: uv run bot-agent data/BTCUSDT_1h.csv   (memakai login Claude Pro lewat claude-agent;
+`--provider anthropic` memakai API berbayar).
+Catatan: langganan Claude hanya untuk pemakaian pribadi dan manual, jangan dijadwalkan atau
+dibagikan ke orang lain (ketentuan Anthropic).
 """
 
 from __future__ import annotations
@@ -11,16 +14,22 @@ from __future__ import annotations
 import argparse
 import os
 import sys
+import tempfile
 from dataclasses import dataclass, field
+from pathlib import Path
 
 import pandas as pd
 from pydantic_ai import Agent, RunContext, UsageLimits
+from pydantic_ai.exceptions import ModelAPIError
 from pydantic_ai.models import Model
 
 from bot_core import backtest
 from bot_core.config import BotConfig, ConfigError, load_config
 from bot_core.env import config_path, one_var, project_root
 
+PROVIDERS = ("claude-agent", "anthropic")
+DEFAULT_PROVIDER = "claude-agent"
+SECRET_PREFIXES = ("BYBIT_", "TELEGRAM_", "WEB_", "FREQUI_")
 DEFAULT_MODEL = "claude-sonnet-5-5"
 MAX_TRIALS = 8
 LIMITS = UsageLimits(request_limit=MAX_TRIALS + 4)
@@ -101,6 +110,13 @@ def make_lab(candles: pd.DataFrame, cfg: BotConfig) -> Lab:
     return Lab(visible, cfg)
 
 
+def scrub_env() -> None:
+    """Hapus variabel rahasia dari os.environ sebelum menjalankan agen."""
+    # SDK Claude Code mewarisi seluruh os.environ ke proses anak.
+    for name in [k for k in os.environ if k.startswith(SECRET_PREFIXES)]:
+        del os.environ[name]
+
+
 def anthropic_model(name: str, api_key: str) -> Model:
     from pydantic_ai.models.anthropic import AnthropicModel
     from pydantic_ai.providers.anthropic import AnthropicProvider
@@ -108,29 +124,61 @@ def anthropic_model(name: str, api_key: str) -> Model:
     return AnthropicModel(name, provider=AnthropicProvider(api_key=api_key))
 
 
+def build_model(provider: str, name: str, root: Path, empty_dir: Path) -> Model:
+    """Buat objek model sesuai penyedia tanpa menjalankan proses claude saat konstruksi."""
+    if provider == "anthropic":
+        # Hanya kunci ini yang dibaca dari .env; kunci Bybit tidak dimuat.
+        key = one_var(root, "ANTHROPIC_API_KEY")
+        if not key:
+            raise ConfigError("ANTHROPIC_API_KEY belum diisi di .env")
+        return anthropic_model(name, key)
+    if provider == "claude-agent":
+        from pydantic_ai.models.claude_agent import ClaudeAgentModel
+        from pydantic_ai.providers.claude_agent import ClaudeAgentProvider
+
+        return ClaudeAgentModel(name, provider=ClaudeAgentProvider(cwd=empty_dir))
+    raise ConfigError(f"Penyedia tidak dikenal: {provider}")
+
+
 def main() -> int:
-    parser = argparse.ArgumentParser(prog="bot-agent", description="Agen riset (API berbayar)")
+    parser = argparse.ArgumentParser(
+        prog="bot-agent", description="Agen riset (login Claude Pro, atau API berbayar)"
+    )
     parser.add_argument("csv", nargs="?", default="data/BTCUSDT_1h.csv")
+    parser.add_argument("--provider", choices=PROVIDERS, default=DEFAULT_PROVIDER)
     parser.add_argument("--model", default=DEFAULT_MODEL)
     args = parser.parse_args()
+    scrub_env()
     try:
         root = project_root()
         cfg = load_config(config_path(root))
         lab = make_lab(backtest.read_csv(args.csv), cfg)
-        # Hanya kunci ini yang dibaca dari .env; kunci Bybit tidak dimuat.
-        if not (key := one_var(root, "ANTHROPIC_API_KEY")):
-            raise ConfigError("ANTHROPIC_API_KEY belum diisi di .env")
     except (ConfigError, ValueError, OSError) as e:
         print(f"GAGAL: {e}", file=sys.stderr)
         return 2
     os.environ.setdefault("PYDANTIC_AI_NO_BANNER", "1")
     os.environ.setdefault("PYDANTIC_AI_NO_VERSION_CHECK", "1")
-    result = agent.run_sync(
-        "Cari strategi yang layak diuji lebih lanjut untuk data ini.",
-        deps=lab,
-        model=anthropic_model(args.model, key),
-        usage_limits=LIMITS,
-    )
+    with tempfile.TemporaryDirectory(prefix="bot-agent-") as empty:
+        try:
+            model = build_model(args.provider, args.model, root, Path(empty))
+        except ConfigError as e:
+            print(f"GAGAL: {e}", file=sys.stderr)
+            return 2
+        try:
+            result = agent.run_sync(
+                "Cari strategi yang layak diuji lebih lanjut untuk data ini.",
+                deps=lab,
+                model=model,
+                usage_limits=LIMITS,
+            )
+        except ModelAPIError as e:
+            hint = (
+                "; pastikan sudah menjalankan `claude auth login`"
+                if args.provider == "claude-agent"
+                else ""
+            )
+            print(f"GAGAL: model ({args.provider}): {e}{hint}", file=sys.stderr)
+            return 1
     print(result.output)
     print("\nCatatan percobaan (dari program, bukan dari model):", *lab.trials, sep="\n- ")
     return 0

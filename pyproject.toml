@@ -21,8 +21,8 @@ bot-agent = "bot_agent.agent:main"
 dev = ["pytest>=9", "ruff>=0.17", "mypy>=2.0", "pandas-stubs", "httpx2"]
 # Lab riset machine learning
 lab = ["lightgbm>=4.7", "scikit-learn>=1.9", "optuna>=5.0"]
-# Agen riset (memakai API model berbayar saat dijalankan)
-agent = ["pydantic-ai-slim[anthropic]>=2.80,<3"]
+# Agen riset (login Claude Pro lewat claude-agent; API berbayar hanya untuk --provider anthropic)
+agent = ["pydantic-ai-slim[anthropic,claude-agent]>=2.80,<3"]
 
 [tool.uv]
 default-groups = ["dev", "lab", "agent"]

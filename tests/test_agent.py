@@ -2,18 +2,29 @@
 
 from __future__ import annotations
 
+import os
 import sys
+from pathlib import Path
 
 import pytest
 from pydantic_ai import ModelResponse, TextPart, ToolCallPart, models
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 
 from bot_agent import agent as mod
-from bot_core.config import parse_config
-from helpers import EXAMPLE, make_project, random_walk
+from bot_core.config import ConfigError, parse_config
+from helpers import EXAMPLE, ROOT, make_project, random_walk
 
 models.ALLOW_MODEL_REQUESTS = False
 CFG = parse_config(EXAMPLE)
+
+
+@pytest.fixture(autouse=True)
+def _pulihkan_lingkungan():
+    """Kembalikan os.environ setelah tiap tes; main() menghapus variabel rahasia."""
+    simpan = dict(os.environ)
+    yield
+    os.environ.clear()
+    os.environ.update(simpan)
 
 
 def test_agent_only_has_backtest_tool_and_trials_are_capped():
@@ -52,12 +63,10 @@ def test_agent_loads_only_its_own_key(tmp_path, monkeypatch, capsys):
     random_walk(500).to_csv(csv, index=False)
     monkeypatch.setenv("BOT_ROOT", str(root))
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
-    monkeypatch.setattr(sys, "argv", ["bot-agent", str(csv)])
+    monkeypatch.setattr(sys, "argv", ["bot-agent", "--provider", "anthropic", str(csv)])
     assert mod.main() == 2
     out = capsys.readouterr()
     assert "ANTHROPIC_API_KEY belum diisi" in out.err and "rahasia" not in out.out + out.err
-    import os
-
     assert "BYBIT_API_KEY" not in os.environ
 
 
@@ -69,3 +78,93 @@ def test_bad_parameters_do_not_use_a_trial(fast, slow):
     assert "ditolak" in mod.run_backtest(Ctx, fast, slow)
     assert "ditolak" in mod.run_breakout_backtest(Ctx, slow + 400, fast)
     assert Ctx.deps.trials == []
+
+
+def test_provider_default_claude_agent_tanpa_kunci(tmp_path, monkeypatch):
+    root = make_project(tmp_path / "p")
+    csv = tmp_path / "x.csv"
+    random_walk(500).to_csv(csv, index=False)
+    monkeypatch.setenv("BOT_ROOT", str(root))
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.setattr(sys, "argv", ["bot-agent", str(csv)])
+    seen: dict[str, object] = {}
+
+    def fake_build_model(provider: str, name: str, model_root: Path, empty_dir: Path):
+        resolved = empty_dir.resolve()
+        seen["provider"] = provider
+        seen["empty_dir"] = empty_dir
+        seen["exists"] = empty_dir.is_dir()
+        seen["empty"] = list(empty_dir.iterdir()) == []
+        seen["not_project"] = (
+            resolved != model_root.resolve()
+            and model_root.resolve() not in resolved.parents
+            and resolved != ROOT.resolve()
+            and ROOT.resolve() not in resolved.parents
+        )
+        return FunctionModel(lambda _messages, _info: ModelResponse(parts=[TextPart("laporan")]))
+
+    monkeypatch.setattr(mod, "build_model", fake_build_model)
+    assert mod.main() == 0
+    assert seen["provider"] == "claude-agent"
+    assert seen["exists"] is True
+    assert seen["empty"] is True
+    assert seen["not_project"] is True
+
+
+def test_build_model_claude_agent_tanpa_kunci(tmp_path, monkeypatch):
+    from pydantic_ai.models.claude_agent import ClaudeAgentModel
+
+    root = make_project(tmp_path / "p")
+    empty = tmp_path / "kosong"
+    empty.mkdir()
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    # Hanya membuat objek model, tidak pernah memanggil proses claude sungguhan.
+    model = mod.build_model("claude-agent", mod.DEFAULT_MODEL, root, empty)
+    assert isinstance(model, ClaudeAgentModel)
+
+
+def test_build_model_anthropic_tanpa_kunci_gagal(tmp_path, monkeypatch):
+    root = make_project(tmp_path / "p", env="")
+    empty = tmp_path / "kosong"
+    empty.mkdir()
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    with pytest.raises(ConfigError, match="ANTHROPIC_API_KEY belum diisi"):
+        mod.build_model("anthropic", mod.DEFAULT_MODEL, root, empty)
+
+
+def test_scrub_env_hapus_rahasia_simpan_path(monkeypatch):
+    secret_vars = (
+        "BYBIT_API_SECRET",
+        "TELEGRAM_BOT_TOKEN",
+        "WEB_PASSWORD",
+        "FREQUI_PASSWORD",
+    )
+    for name in secret_vars:
+        monkeypatch.setenv(name, "nilai-uji")
+    path_before = os.environ.get("PATH")
+    mod.scrub_env()
+    for name in secret_vars:
+        assert name not in os.environ
+    assert "PATH" in os.environ
+    assert os.environ["PATH"] == path_before
+
+
+def test_main_memanggil_scrub_env(tmp_path, monkeypatch):
+    root = make_project(tmp_path / "p")
+    csv = tmp_path / "x.csv"
+    random_walk(500).to_csv(csv, index=False)
+    monkeypatch.setenv("BOT_ROOT", str(root))
+    monkeypatch.setenv("BYBIT_API_KEY", "nilai-uji")
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.setattr(sys, "argv", ["bot-agent", str(csv)])
+    called = False
+
+    def fake_build_model(provider: str, name: str, model_root: Path, empty_dir: Path):
+        nonlocal called
+        called = True
+        assert "BYBIT_API_KEY" not in os.environ
+        return FunctionModel(lambda _messages, _info: ModelResponse(parts=[TextPart("laporan")]))
+
+    monkeypatch.setattr(mod, "build_model", fake_build_model)
+    assert mod.main() == 0
+    assert called

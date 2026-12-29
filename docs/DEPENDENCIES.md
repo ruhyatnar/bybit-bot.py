@@ -46,8 +46,11 @@ Jam komputer harus tersinkron otomatis (NTP); selisih beberapa detik bisa membua
 | Docker Desktop / Docker Engine + Compose | 2 | Cara lain menjalankan bot di server |
 | Tailscale | 2 | Membuka dashboard dari ponsel tanpa membuka port ke internet |
 | VPS Linux | 2 | Bot jalan 24 jam. Hindari lokasi Singapura dan Hong Kong, yang ada di daftar wilayah terlarang Bybit |
-| Kunci API Anthropic | 3 | Agen riset `bot-agent` (berbayar per pemakaian) |
+| Login Claude Pro (`claude auth login`) | 3 | Penyedia bawaan agen riset `bot-agent`, memakai paket opsional `claude-agent` (sudah di grup `agent`) |
+| Kunci API Anthropic | 3 | Opsional, hanya untuk `bot-agent --provider anthropic` (berbayar per pemakaian) |
 | VS Code + ekstensi Python dan Ruff | semua | Editor |
+
+Catatan: pemakaian langganan Claude Pro untuk `bot-agent` hanya untuk pemakaian pribadi dan manual; jangan dijadwalkan sebagai layanan 24 jam atau dibagikan ke orang lain.
 
 ## Langkah pemasangan
 

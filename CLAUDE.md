@@ -45,7 +45,7 @@ bahasa Indonesia; jawab dan tulis komentar kode dalam bahasa Indonesia.
   `app.css` wajib berupa variabel CSS (`test_colours_are_only_css_variables`). Baca `docs/DESIGN.md` sebelum
   mengubah tampilannya.
 - `deploy/` — layanan systemd; caranya di `docs/OPERASI.md`. Dashboard lewat Cloudflare: `docs/DEPLOY.md`.
-- `src/bot_agent` — agen Pydantic AI dengan dua alat backtest (EMA cross, breakout) dan satu jatah percobaan bersama.
+- `src/bot_agent` — agen Pydantic AI dengan dua alat backtest (EMA cross, breakout), satu jatah percobaan bersama, dan dua penyedia: `claude-agent` bawaan (login Claude Pro lewat `claude auth login`) dan `anthropic` (kunci API).
 - `research/` — `fetch_klines.py`, `train_example.py`, `compare_rules.py`. Baca `docs/RISET.md` sebelum riset baru: data sampai
   28 Des 2026 sudah terpakai untuk uji akhir.
 - `tests/fake_bybit.py` — server Bybit tiruan; dipakai Freqtrade + CCXT asli di `test_freqtrade_e2e.py`.

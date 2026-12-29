@@ -37,7 +37,9 @@ komputer sendiri dengan harga nyata, tanpa akun dan tanpa kunci.
 | `uv run python research/fetch_klines.py` | Unduh lilin ke CSV untuk riset |
 | `uv run python research/train_example.py --csv data/BTCUSDT_1h.csv` | Latih model; maksimal 50 percobaan per studi |
 | `uv run python research/compare_rules.py` | Uji 12 aturan tren di lilin 4 jam dan harian |
-| `uv run bot-agent data/BTCUSDT_1h.csv` | Agen riset (memakai API berbayar) |
+| `uv run bot-agent data/BTCUSDT_1h.csv` | Agen riset (default: login Claude Pro lewat `claude-agent`; API berbayar hanya lewat `--provider anthropic`) |
+
+Catatan: pemakaian langganan Claude Pro pada `bot-agent` hanya untuk pemakaian pribadi dan manual; jangan dijadwalkan sebagai layanan 24 jam atau dibagikan ke orang lain.
 
 ## Isi
 
@@ -49,7 +51,7 @@ komputer sendiri dengan harga nyata, tanpa akun dan tanpa kunci.
 | `src/bot_engine` | Perintah `bot` dan penghubung ke Freqtrade (termasuk lilin berjalan live tiap 5 detik) |
 | `src/bot_web` | Dashboard FastAPI 5 halaman (Ringkasan, Trade, Pasar, Sinyal, Sistem): tema gelap/terang, SSE, grafik lilin live, kill switch |
 | `deploy/` | Layanan systemd; caranya di `docs/OPERASI.md` |
-| `src/bot_agent` | Agen riset Pydantic AI + Claude, hanya bisa backtest |
+| `src/bot_agent` | Agen riset Pydantic AI (`claude-agent` bawaan, `anthropic` lewat kunci API), hanya bisa backtest |
 | `user_data/strategies` | `EmaCrossSpot` (contoh), `BreakoutSpot` (4h), `TrendSpot` (1h, demo), `RandomSpot` (uji alur order demo), dan `LgbmSpot`; keempat strategi terakhir ditolak di live. Pilih lewat `strategy_name` |
 | `research/` | Unduh lilin ke CSV, fitur, walk-forward LightGBM |
 | `tests/` | Tes, termasuk Freqtrade asli melawan server Bybit tiruan |
