@@ -46,7 +46,7 @@ Catatan sebelum mulai:
 | Trade selesai | `0` |
 | Laba/rugi | `-1.02 USDT` setelah biaya dan pajak penjualan (`uv run bot status`) |
 | Kill switch | `mati` |
-| Layanan | `bybit-bot` dan `bybit-bot-web` (`http://127.0.0.1:8080`) aktif (direstart `14:14:51 WIB`); `bybit-bot-watch` nonaktif (`disabled` sejak `28 Des 2026 22:58 WIB`) |
+| Layanan | `bybit-bot` dan `bybit-bot-web` (`http://127.0.0.1:8080`) aktif (direstart `14:14:51 WIB`); `bybit-bot-watch` aktif lagi (dinyalakan `29 Des 2026 15:03 WIB`, sebelumnya `disabled` sejak `28 Des 2026 22:58 WIB`) |
 | Dashboard | `bot-web` 5 halaman (Ringkasan, Trade, Pasar, Sinyal, Sistem), tema OLED gelap bawaan, SSE `/api/events`, lilin berjalan live (throttle 5 detik) |
 | Jurnal | `pairs.demo.jsonl` (2 baris), `signals.demo.jsonl` (1 baris, `shadow_p_up: null`, Fase 3 ditunda) |
 | Telegram | dilewati (`TELEGRAM_*` kosong) |
@@ -55,8 +55,10 @@ Catatan:
 
 - Jangan pernah menjalankan dua bot dengan kunci demo yang sama sekaligus: keduanya memakai saldo yang
   sama dan uji "tidak ada order ganda" jadi tidak sah.
-- Karena `bybit-bot-watch` nonaktif, tidak ada peringatan detak jantung maupun cadangan otomatis harian
-  baru sampai layanan itu diaktifkan lagi.
+- `bybit-bot-watch` aktif lagi. Karena Telegram kosong, peringatan detak jantung hanya masuk ke log
+  (`journalctl --user -u bybit-bot-watch`); cek dashboard secara berkala.
+- VPS adalah host demo utama dan yang sering aktif. Komputer lokal `COS` hanya untuk development pada
+  saat tertentu, lewat `git pull` dan `git push`; bot demo tidak dijalankan di sana.
 
 ## Riwayat keadaan (28 Des 2026, 22:45 WIB - komputer lokal `COS`)
 
@@ -71,19 +73,22 @@ Catatan:
 - [x] Order entry pertama terkirim ke Bybit Demo dengan ukuran dari `RiskGuard` (`PUMP/USDT`, `stake_usdt`
       `45.84 USDT` di `signals.demo.jsonl`, order beli terisi `13126.6` di `0.00349`, bersih `13113.4`).
 - [x] Stop terpasang dari harga terendah lilin sinyal (`stop_loss` `0.003153`, cocok dengan jurnal sinyal).
+- [x] Order `PUMP/USDT` terlihat di halaman Demo Trading Bybit (dikonfirmasi pemilik lewat web, 29 Des 2026).
 - [ ] Exit sinyal atau stop menutup posisi.
 - [x] Laba/rugi setelah pajak tampil di `bot status` (`-1.02 USDT`) dan dashboard (diverifikasi E2E
       Playwright pada instans uji terisolasi `/tmp/bot-web-e2e`).
 - [x] Bot pulih setelah restart tanpa order ganda (restart `29 Des 2026 14:14:51 WIB` saat `PUMP/USDT`
       terbuka; tetap 1 order beli).
-- [ ] Kill switch menutup posisi bila rugi total mencapai 10%.
+- [x] Kill switch manual (`bot kill`) menutup posisi: `PUMP/USDT` ditutup market sell dalam 5 detik
+      (`exit_reason` `kill_switch`, 29 Des 2026 15:18 WIB). Ambang rugi total 10% belum diuji.
+- [ ] Kill switch otomatis menutup posisi bila rugi total mencapai 10%.
 
 Isi bagian "Catatan kejadian" setiap kali kondisi berubah (order, stop, restart, kill switch).
 
 ## Keputusan pemilik yang masih terbuka
 
-1. Di mana bot demo berjalan: VPS atau komputer lokal. Hanya satu yang boleh aktif sekaligus, dan
-   komputer lokal butuh jaringan yang bisa menjangkau Bybit.
+1. ~~Di mana bot demo berjalan~~ — **diputuskan 29 Des 2026: VPS.** `COS` hanya untuk development.
+   Jangan menjalankan `bybit-bot` di `COS` selama bot di VPS aktif.
 2. Hitungan 4 minggu dimulai dari waktu bot demo terakhir mulai berjalan stabil dengan `TrendSpot`
    di lokasi yang dipilih (di VPS: 28 Des 2026, 21:47 WIB → paling cepat 25 Jan 2027).
 3. Uji restart: satu restart terencana saat ada posisi terbuka dicatat di log ini, atau menunggu
@@ -135,3 +140,21 @@ Isi bagian "Catatan kejadian" setiap kali kondisi berubah (order, stop, restart,
   mati). `uv run pytest`: 303 lulus. Uji E2E `playwright-cli` lolos pada instans uji terisolasi (selain
   paginasi `#more` dan `#more-signals` yang datanya masih sedikit) dan halaman `/login` asli pada
   `127.0.0.1:8080` diperiksa tanpa autentikasi.
+- 29 Des 2026, 14:47 WIB (`tencent-vps`): pemeriksaan progres. `ruff format --check`, `ruff check`, `mypy`
+  bersih; `uv run pytest`: 303 lulus. `bybit-bot` dan `bybit-bot-web` aktif; `PUMP/USDT` masih terbuka,
+  laba/rugi `-1.21 USDT`, kill switch mati.
+- 29 Des 2026, 15:03 WIB (`tencent-vps`): `bybit-bot-watch.service` dinyalakan lagi (`enable --now`) atas
+  permintaan pemilik; cadangan harian `backups/data-20261229-080339.zip` terbuat. Telegram tetap kosong,
+  peringatan hanya ke log. Pemilik mengonfirmasi order `PUMP/USDT` terlihat di web Bybit Demo, dan memutuskan
+  VPS sebagai host demo utama (`COS` hanya development lewat git).
+- 29 Des 2026, 15:18 WIB (`tencent-vps`): uji kill switch manual atas permintaan pemilik (`uv run bot kill`).
+  `RiskGuard` mencatat "dinyalakan manual" (CRITICAL), Freqtrade menutup `PUMP/USDT` dengan market sell
+  (`exit_reason` `kill_switch`, beli `0.00349`, jual `0.003426`, rugi `-0.93 USDT` sebelum pajak) dan terisi
+  `15:18:46`. Tidak ada order ganda. Laba/rugi `bot status` `-1.38 USDT` setelah biaya dan pajak.
+  `state.demo.json`: `killed: true`. Trade selesai: 1, posisi terbuka: 0. Bot tidak membuka posisi baru
+  sampai pemilik menjalankan `uv run bot resume` (setelah bot dihentikan). Keputusan terbuka nomor 4
+  (apakah hitungan 4 minggu diulang) berlaku untuk kejadian ini.
+- 29 Des 2026, 15:22 WIB (`tencent-vps`): atas permintaan pemilik, kill switch dimatikan oleh asisten: `bybit-bot`
+  dihentikan, tunggu state lebih tua dari satu menit, `uv run bot resume --yes`, lalu `bybit-bot` dinyalakan
+  lagi. `killed: false`, batas rugi dihitung ulang dari keadaan sekarang (`pnl` `-1.38 USDT` jadi dasar baru).
+  Tiga layanan `active`, heartbeat normal, whitelist 7 pair, posisi terbuka 0.
