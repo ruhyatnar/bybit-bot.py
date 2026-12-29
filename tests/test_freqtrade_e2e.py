@@ -114,7 +114,13 @@ def test_demo_entry_is_sized_by_risk_guard_then_stopped(root):
         (shown,) = read_open_trades(db_path(root, "demo"))
         assert (shown.amount, shown.stop_loss) == (trade.amount, trade.stop_loss)
         chart = json.loads(chart_path(root, "demo").read_text())["candles"]
-        assert chart[-1][:5] == [fake.candles[-2][0] / 1000, *fake.candles[-2][1:5]]
+        closed = [fake.candles[-2][0] / 1000, *fake.candles[-2][1:5]]
+        # Penulisan lilin live dibatasi interval; grafik berakhir di lilin tutup atau lilin live.
+        if chart[-1][0] == closed[0]:
+            assert chart[-1][:5] == closed
+        else:
+            assert chart[-2][:5] == closed
+            assert chart[-1][4] == fake.price
 
         # Harga menembus stop: bot menjual, tidak membuka posisi baru di lilin yang sama.
         fake.price = stop * 0.995
@@ -850,7 +856,7 @@ def test_trending_two_signals_make_one_order_for_the_top_gainer(root):
         assert state.pnl == pytest.approx(expected) and not state.killed
         chart = json.loads(chart_path(root, "demo").read_text())
         assert chart["pair"] == "ETH/USDT"
-        assert chart["candles"][-1][4] == eth.candles[-2][4]
+        assert chart["candles"][-1][4] == eth.price
         assert fake.unknown == []
 
 

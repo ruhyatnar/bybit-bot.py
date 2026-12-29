@@ -32,38 +32,50 @@ Catatan sebelum mulai:
   "bot mode demo sepertinya sudah berjalan" karena proses lama belum selesai. Restart berhasil
   setelah proses lama berhenti. Layanan tidak perlu diperbaiki.
 
-## Keadaan terkini (28 Des 2026, 22:45 WIB)
+## Keadaan terkini (29 Des 2026, 14:31 WIB)
 
 | | |
 | --- | --- |
-| Lokasi | VPS: tidak diketahui dari komputer ini. Komputer lokal `COS` (`~/bybit-bot.py`): terpasang, `bybit-bot` dihentikan karena Bybit diblokir ISP (`blockpage.xlaxiata.id`) |
+| Lokasi | VPS `tencent-vps` (`~/bybit-bot.py`), RAM 1,9 GB + swap 4 GB, linger aktif (`Linger=yes`) |
 | Mode | `demo` (Bybit Demo Trading), bukan live |
 | Strategi | `TrendSpot` (`config/bot.toml`), timeframe `1h` |
-| `pair_mode` | `trending` (sama dengan VPS) |
+| `pair_mode` | `trending` (7 pair aktif terakhir: BTC, CAP, ETH, HYPE, PUMP, SOL, XRP) |
 | Modal | `1000 USDT` |
 | Aturan risiko | sama (risiko 0,5% per trade, rugi harian 2%, kill switch rugi total 10%; biaya 0,1% per order, pajak jual 1%) |
-| Posisi terbuka | `0` (lokal; state demo baru, catatan trade dan state VPS tidak ikut) |
-| Laba/rugi | `0,00 USDT` (lokal) |
-| Kill switch | `mati` (lokal) |
-| Layanan | di `COS`: `bybit-bot` dihentikan (22:43 WIB); `bybit-bot-web` (`http://127.0.0.1:8080`, membalas 303 ke login) dan `bybit-bot-watch` aktif; linger belum aktif (`loginctl enable-linger` butuh sudo, belum dijalankan), sehingga layanan berhenti saat logout |
-| Dashboard | `bot-web` saja |
-| Telegram | dilewati (`TELEGRAM_*` kosong, peringatan `bot watch` hanya masuk log); `ANTHROPIC_API_KEY` kosong |
+| Posisi terbuka | `1`: `PUMP/USDT` (beli `0.00349`, jumlah `13113.4`, stop `0.003153`, dibuka `29 Des 2026 11:06 WIB` / `04:06 UTC`) |
+| Trade selesai | `0` |
+| Laba/rugi | `-1.02 USDT` setelah biaya dan pajak penjualan (`uv run bot status`) |
+| Kill switch | `mati` |
+| Layanan | `bybit-bot` dan `bybit-bot-web` (`http://127.0.0.1:8080`) aktif (direstart `14:14:51 WIB`); `bybit-bot-watch` nonaktif (`disabled` sejak `28 Des 2026 22:58 WIB`) |
+| Dashboard | `bot-web` 5 halaman (Ringkasan, Trade, Pasar, Sinyal, Sistem), tema OLED gelap bawaan, SSE `/api/events`, lilin berjalan live (throttle 5 detik) |
+| Jurnal | `pairs.demo.jsonl` (2 baris), `signals.demo.jsonl` (1 baris, `shadow_p_up: null`, Fase 3 ditunda) |
+| Telegram | dilewati (`TELEGRAM_*` kosong) |
 
 Catatan:
 
-- Keadaan bot di VPS tidak bisa diperiksa dari komputer ini.
 - Jangan pernah menjalankan dua bot dengan kunci demo yang sama sekaligus: keduanya memakai saldo yang
   sama dan uji "tidak ada order ganda" jadi tidak sah.
-- Lilin historis juga tidak bisa diunduh dari jaringan ini (Bybit terblokir), jadi riset yang butuh
-  data baru menunggu.
+- Karena `bybit-bot-watch` nonaktif, tidak ada peringatan detak jantung maupun cadangan otomatis harian
+  baru sampai layanan itu diaktifkan lagi.
+
+## Riwayat keadaan (28 Des 2026, 22:45 WIB - komputer lokal `COS`)
+
+| | |
+| --- | --- |
+| Lokasi | VPS: tidak diketahui dari komputer itu. Komputer lokal `COS` (`~/bybit-bot.py`): terpasang, `bybit-bot` sempat dihentikan karena Bybit diblokir ISP (`blockpage.xlaxiata.id`) |
+| Layanan | di `COS`: `bybit-bot` dihentikan (22:43 WIB), lalu aktif lewat Cloudflare WARP (23:29 WIB); `bybit-bot-web` dan `bybit-bot-watch` aktif; linger belum aktif |
+| Catatan | state demo lokal baru, terpisah dari VPS; pastikan hanya satu host aktif dengan kunci demo yang sama |
 
 ## Yang diuji
 
-- [ ] Order entry pertama terkirim ke Bybit Demo dengan ukuran dari `RiskGuard`.
-- [ ] Stop terpasang dari harga terendah lilin sinyal.
+- [x] Order entry pertama terkirim ke Bybit Demo dengan ukuran dari `RiskGuard` (`PUMP/USDT`, `stake_usdt`
+      `45.84 USDT` di `signals.demo.jsonl`, order beli terisi `13126.6` di `0.00349`, bersih `13113.4`).
+- [x] Stop terpasang dari harga terendah lilin sinyal (`stop_loss` `0.003153`, cocok dengan jurnal sinyal).
 - [ ] Exit sinyal atau stop menutup posisi.
-- [ ] Laba/rugi setelah pajak tampil di `bot status` dan dashboard.
-- [ ] Bot pulih setelah restart tanpa order ganda.
+- [x] Laba/rugi setelah pajak tampil di `bot status` (`-1.02 USDT`) dan dashboard (diverifikasi E2E
+      Playwright pada instans uji terisolasi `/tmp/bot-web-e2e`).
+- [x] Bot pulih setelah restart tanpa order ganda (restart `29 Des 2026 14:14:51 WIB` saat `PUMP/USDT`
+      terbuka; tetap 1 order beli).
 - [ ] Kill switch menutup posisi bila rugi total mencapai 10%.
 
 Isi bagian "Catatan kejadian" setiap kali kondisi berubah (order, stop, restart, kill switch).
@@ -112,3 +124,14 @@ Isi bagian "Catatan kejadian" setiap kali kondisi berubah (order, stop, restart,
   `COS` dengan `TrendSpot`, pair dinamis, 8 pair (BTC, ETH, SOL, XRP, HYPE, AAVE, PUMP, CAP). Pemuatan
   pasar dari Bybit Demo berhasil, heartbeat normal, tanpa error. Posisi terbuka 0, laba/rugi 0,00 USDT,
   kill switch mati, belum ada order. Bot ini berjalan di komputer lokal, bukan di VPS.
+- 28 Des 2026, 22:58 WIB (`tencent-vps`): `bybit-bot-watch.service` dihentikan (Telegram kosong,
+  peringatan hanya masuk log) dan kini berstatus `disabled`.
+- 29 Des 2026, 11:06 WIB (`tencent-vps`): order entry demo pertama `PUMP/USDT` (`TrendSpot`, 1h)
+  diizinkan `RiskGuard` (`stake_usdt` `45.84`, `rate` `0.003492`, `stop` `0.003153`, `shadow_p_up: null`)
+  dan terisi di `0.00349` (`13126.6`, bersih `13113.4`).
+- 29 Des 2026, 14:14:51 WIB (`tencent-vps`): `bybit-bot` dan `bybit-bot-web` direstart setelah pembaruan
+  dashboard 5 halaman + SSE + lilin berjalan live (`CHART_WRITE_INTERVAL_S = 5.0`). Kedua layanan `active`;
+  tetap hanya 1 order beli (`PUMP/USDT` terbuka, `0` trade selesai, laba/rugi `-1.02 USDT`, kill switch
+  mati). `uv run pytest`: 303 lulus. Uji E2E `playwright-cli` lolos pada instans uji terisolasi (selain
+  paginasi `#more` dan `#more-signals` yang datanya masih sedikit) dan halaman `/login` asli pada
+  `127.0.0.1:8080` diperiksa tanpa autentikasi.

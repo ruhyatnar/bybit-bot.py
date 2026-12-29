@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import asyncio
+import json
+import os
 import re
 import sqlite3
 import time
@@ -17,6 +20,8 @@ from bot_core.state import (
     chart_path,
     db_path,
     kill_path,
+    pairs_path,
+    signals_path,
     state_path,
     write_json,
 )
@@ -47,7 +52,7 @@ def test_everything_needs_login_except_health(guest, tmp_path):
     assert guest.get("/api/health").json() == {"ok": True}
     assert guest.get("/", follow_redirects=False).headers["location"] == "/login"
     assert "Kata sandi" in guest.get("/login").text
-    for path in ("status", "trades", "candles"):
+    for path in ("status", "trades", "candles", "events", "pairs", "signals", "system"):
         assert guest.get(f"/api/{path}").status_code == 401
     assert guest.post("/api/kill", json={"confirm": True}).status_code == 401
     assert not kill_path(tmp_path).exists()
@@ -334,6 +339,292 @@ def test_dashboard_text_mentions_no_other_web_ui():
     for path in web.STATIC.glob("*.*"):
         text = path.read_text(encoding="utf-8")
         assert "frequi" not in text.lower() and "\u2014" not in text, path.name
+
+
+# --- Endpoint jurnal, sistem, dan SSE ---
+
+
+def test_pairs_endpoint_missing_file_returns_empty_and_totals(client, tmp_path):
+    empty = client.get("/api/pairs").json()
+    assert empty == {"current": [], "history": [], "totals": []}
+
+    add_pair_trades(
+        db_path(tmp_path, "demo"),
+        "ETH/USDT",
+        closed=[("2026-01-01 00:00:00", "2026-01-02 00:00:00", 1, 100, 110, "exit_signal", 10)],
+        opened=[("2026-01-03 00:00:00", 1, 100, 95)],
+    )
+    data = client.get("/api/pairs").json()
+    assert data["current"] == [] and data["history"] == []
+    assert data["totals"] == [
+        {"pair": "ETH/USDT", "open": True, "trades": 1, "wins": 1, "pnl": pytest.approx(8.9)}
+    ]
+
+
+def test_pairs_endpoint_newest_first_caps_and_skips_corrupt(client, tmp_path):
+    path = pairs_path(tmp_path, "demo")
+    raw_lines = [
+        b"bukan json",
+        b"\xff\xfe",
+        b'["array"]',
+        b'{"ts_ms": true, "timeframe": "1h", "pairs": ["BTC/USDT"]}',
+        b'{"ts_ms": 1, "timeframe": "1h", "pairs": [123]}',
+        b"",
+    ]
+    for i in range(web.JOURNAL_SHOWN + 5):
+        rec = {
+            "ts_ms": 1_000 + i,
+            "mode": "demo",
+            "timeframe": "1h",
+            "pairs": [f"COIN{i}/USDT", "BTC/USDT"],
+        }
+        raw_lines.append(json.dumps(rec).encode("utf-8"))
+    path.write_bytes(b"\n".join(raw_lines) + b"\n")
+
+    data = client.get("/api/pairs").json()
+    last = web.JOURNAL_SHOWN + 4
+    assert len(data["history"]) == web.JOURNAL_SHOWN
+    assert data["current"] == [f"COIN{last}/USDT", "BTC/USDT"]
+    assert data["history"][0] == {
+        "ts_ms": 1_000 + last,
+        "timeframe": "1h",
+        "pairs": [f"COIN{last}/USDT", "BTC/USDT"],
+    }
+    assert data["history"][-1]["ts_ms"] == 1_005
+
+
+def test_signals_endpoint_missing_file(client):
+    assert client.get("/api/signals").json() == {"items": [], "total": 0}
+
+
+def test_signals_endpoint_skips_corrupt_caps_and_sanitizes_numbers(client, tmp_path):
+    path = signals_path(tmp_path, "demo")
+    lines = [
+        b"{rusak",
+        b"\xff",
+        b"42",
+        b'{"ts_ms": 1, "pair": "BTC/USDT", "timeframe": "1h", "candle_open_ms": 1, '
+        b'"allowed": "ya", "reason": ""}',
+        (
+            b'{"ts_ms": 100, "pair": "PUMP/USDT", "timeframe": "1h", "candle_open_ms": 90, '
+            b'"mode": "demo", "allowed": false, "reason": "stop", "stake_usdt": Infinity, '
+            b'"rate": 0.00349, "stop": 0.00315, "features": {}, "shadow_p_up": NaN}'
+        ),
+        json.dumps(
+            {
+                "ts_ms": 200,
+                "pair": "ETH/USDT",
+                "timeframe": "1h",
+                "candle_open_ms": 180,
+                "mode": "demo",
+                "allowed": True,
+                "reason": "",
+                "stake_usdt": 45.8,
+                "rate": 2500.0,
+                "stop": 2400.0,
+                "features": {"rsi": 60.0},
+                "shadow_p_up": "bukan-angka",
+            }
+        ).encode("utf-8"),
+        json.dumps(
+            {
+                "ts_ms": 300,
+                "pair": "SOL/USDT",
+                "timeframe": "1h",
+                "candle_open_ms": 270,
+                "mode": "demo",
+                "allowed": True,
+                "reason": "",
+                "stake_usdt": 50.0,
+                "rate": 150.0,
+                "stop": 140.0,
+                "features": {},
+                "shadow_p_up": 0.72,
+            }
+        ).encode("utf-8"),
+    ]
+    path.write_bytes(b"\n".join(lines) + b"\n")
+
+    data = client.get("/api/signals").json()
+    assert data["total"] == 3
+    assert [item["ts_ms"] for item in data["items"]] == [300, 200, 100]
+    assert data["items"][0]["shadow_p_up"] == pytest.approx(0.72)
+    assert data["items"][1]["shadow_p_up"] is None
+    assert data["items"][2]["shadow_p_up"] is None
+    assert data["items"][2]["stake_usdt"] is None
+
+    many = [
+        json.dumps(
+            {
+                "ts_ms": i,
+                "pair": "BTC/USDT",
+                "timeframe": "1h",
+                "candle_open_ms": i,
+                "allowed": True,
+                "reason": "",
+                "stake_usdt": 10.0,
+                "rate": 100.0,
+                "stop": 95.0,
+                "shadow_p_up": None,
+            }
+        )
+        for i in range(web.JOURNAL_SHOWN + 7)
+    ]
+    path.write_text("\n".join(many) + "\n", encoding="utf-8")
+    capped = client.get("/api/signals").json()
+    assert capped["total"] == web.JOURNAL_SHOWN + 7
+    assert len(capped["items"]) == web.JOURNAL_SHOWN
+    assert capped["items"][0]["ts_ms"] == web.JOURNAL_SHOWN + 6
+
+
+def test_system_endpoint_before_run_and_without_backup(client, tmp_path):
+    (tmp_path / ".env").write_text("RAHASIA_UJI=jangan-keluar\n", encoding="utf-8")
+    resp = client.get("/api/system")
+    assert resp.status_code == 200
+    assert "jangan-keluar" not in resp.text
+    assert resp.json() == {
+        "mode": "demo",
+        "strategy_name": CFG.strategy_name,
+        "timeframe": CFG.timeframe,
+        "pair_mode": CFG.pair_mode,
+        "pair": CFG.pair,
+        "capital_usdt": CFG.capital_usdt,
+        "risk": {
+            "risk_per_trade": CFG.risk.risk_per_trade,
+            "max_daily_loss": CFG.risk.max_daily_loss,
+            "max_total_drawdown": CFG.risk.max_total_drawdown,
+            "max_open_positions": CFG.risk.max_open_positions,
+            "fee_rate": CFG.risk.fee_rate,
+            "sell_tax_rate": CFG.risk.sell_tax_rate,
+        },
+        "started": False,
+        "running": False,
+        "updated_at": None,
+        "kill_switch": False,
+        "kill_reason": "",
+        "last_backup": None,
+    }
+
+
+def test_system_endpoint_picks_newest_backup_and_reports_state_error(client, tmp_path):
+    backups = tmp_path / "backups"
+    backups.mkdir()
+    assert client.get("/api/system").json()["last_backup"] is None
+
+    (backups / "catatan.txt").write_text("bukan zip", encoding="utf-8")
+    (backups / "folder.zip").mkdir()
+    old = backups / "data-20261227-000000.zip"
+    new = backups / "data-20261228-104910.zip"
+    old.write_bytes(b"lama")
+    new.write_bytes(b"baru-123")
+    os.utime(old, (1_700_000_000, 1_700_000_000))
+    os.utime(new, (1_700_000_100, 1_700_000_100))
+
+    now = time.time()
+    BotState(updated_at=now).save(state_path(tmp_path, "demo"))
+    activate_kill(tmp_path)
+    data = client.get("/api/system").json()
+    assert data["started"] and data["running"] and data["kill_switch"]
+    assert data["kill_reason"] == "dinyalakan manual"
+    assert data["updated_at"] == pytest.approx(now)
+    assert data["last_backup"] == {
+        "name": "data-20261228-104910.zip",
+        "size_bytes": 8,
+        "modified_at": pytest.approx(1_700_000_100),
+    }
+
+    state_path(tmp_path, "demo").write_text("{", encoding="utf-8")
+    assert client.get("/api/system").status_code == 500
+
+
+def test_last_backup_ignores_symlinks(client, tmp_path):
+    """Symlink `.zip` di `backups/` ke file luar tidak boleh diikuti atau dilaporkan."""
+    backups = tmp_path / "backups"
+    backups.mkdir()
+    outside = tmp_path / "outside.zip"
+    outside.write_bytes(b"bukan-cadangan-12345")
+    os.utime(outside, (1_700_000_500, 1_700_000_500))
+
+    link = backups / "data-20261229-999999.zip"
+    link.symlink_to(outside)
+    assert client.get("/api/system").json()["last_backup"] is None
+
+    regular = backups / "data-20261228-104910.zip"
+    regular.write_bytes(b"asli")
+    os.utime(regular, (1_700_000_100, 1_700_000_100))
+
+    assert client.get("/api/system").json()["last_backup"] == {
+        "name": "data-20261228-104910.zip",
+        "size_bytes": 4,
+        "modified_at": pytest.approx(1_700_000_100),
+    }
+
+
+def test_watch_fingerprint_tracks_state_chart_and_kill(tmp_path):
+    (tmp_path / "data").mkdir()
+    fp0 = web._watch_fingerprint(tmp_path, "demo")
+    assert fp0 == (None, None, False)
+
+    state_path(tmp_path, "demo").write_text("{}", encoding="utf-8")
+    fp1 = web._watch_fingerprint(tmp_path, "demo")
+    assert fp1 != fp0 and fp1[0] is not None and fp1[1] is None and fp1[2] is False
+
+    chart_path(tmp_path, "demo").write_text("{}", encoding="utf-8")
+    fp2 = web._watch_fingerprint(tmp_path, "demo")
+    assert fp2 != fp1 and fp2[1] is not None and fp2[2] is False
+
+    activate_kill(tmp_path)
+    fp3 = web._watch_fingerprint(tmp_path, "demo")
+    assert fp3 != fp2 and fp3[2] is True
+
+
+def test_event_stream_emits_update_keepalive_and_exits_on_disconnect(tmp_path):
+    (tmp_path / "data").mkdir()
+    now_clock = [0.0]
+    step = [0]
+
+    class FakeRequest:
+        async def is_disconnected(self) -> bool:
+            return step[0] >= 4
+
+    async def fake_sleep(seconds: float) -> None:
+        assert seconds == 1.0
+        step[0] += 1
+        now_clock[0] += 10.0
+        if step[0] == 3:
+            chart_path(tmp_path, "demo").write_text('{"candles": []}', encoding="utf-8")
+
+    async def collect() -> list[str]:
+        return [
+            chunk
+            async for chunk in web._event_stream(
+                FakeRequest(),  # type: ignore[arg-type]
+                tmp_path,
+                "demo",
+                poll_s=1.0,
+                keepalive_s=15.0,
+                sleep=fake_sleep,
+                clock=lambda: now_clock[0],
+                now=lambda: 1234.5,
+            )
+        ]
+
+    chunks = asyncio.run(collect())
+    assert chunks == [": keepalive\n\n", 'event: update\ndata: {"ts": 1234.5}\n\n']
+
+
+def test_events_endpoint_sets_sse_and_security_headers(client, monkeypatch):
+    async def fake_stream(request, root, mode):
+        yield 'event: update\ndata: {"ts": 1.0}\n\n'
+
+    monkeypatch.setattr(web, "_event_stream", fake_stream)
+    resp = client.get("/api/events")
+    assert resp.status_code == 200
+    assert resp.headers["content-type"].startswith("text/event-stream")
+    assert resp.headers["cache-control"] == "no-cache"
+    assert resp.headers["x-accel-buffering"] == "no"
+    assert "script-src 'self'" in resp.headers["content-security-policy"]
+    assert resp.text == 'event: update\ndata: {"ts": 1.0}\n\n'
 
 
 # --- Menjalankan server ---

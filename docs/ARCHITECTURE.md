@@ -13,8 +13,10 @@ Freqtrade (proses `bot run`)
    ├─ sinyal beli → TradingGuard: kill switch, rugi harian, data basi, ukuran posisi → order
    ├─ stop dan keluar dijaga bot tiap ±5 detik
    └─ SQLite: order dan trade          data/state.<mode>.json: batas rugi, kill switch, detak jantung
+          │                            data/chart.<mode>.json: lilin berjalan live (throttle 5 detik)
+          │                            data/pairs.<mode>.jsonl & signals.<mode>.jsonl: jurnal pengamatan
           │                                        │
-          ├──────────────► bot-web (FastAPI, login; satu-satunya tampilan web) ◄──────┘
+          ├──────────────► bot-web (FastAPI 5 halaman, login, SSE /api/events) ◄──────┘
           └──────────────► Telegram (bawaan Freqtrade, opsional)
 
 research/ dan bot-agent: data historis saja, tanpa kunci Bybit → models/lgbm.txt
@@ -30,7 +32,7 @@ research/ dan bot-agent: data historis saja, tanpa kunci Bybit → models/lgbm.t
 | Data operasional | SQLite (bawaan Freqtrade) | Cukup untuk satu bot, mudah dicadangkan | PostgreSQL |
 | ML | LightGBM + scikit-learn + Optuna | Latih dan jalankan di bahasa yang sama, tanpa ekspor ONNX | FreqAI untuk latih ulang otomatis |
 | AI agent | Pydantic AI 2.84 + Claude | Pengganti terdekat Rig: alat bertipe, banyak penyedia model, batas pemakaian, model tiruan untuk tes | Anthropic SDK langsung, LangGraph, Claude Agent SDK |
-| Web | bot-web (FastAPI), satu-satunya tampilan; API web Freqtrade tidak dinyalakan | FastAPI sudah ikut terpasang bersama Freqtrade | React/SvelteKit di atas API yang sama |
+| Web | bot-web (FastAPI, HTML/CSS/JS polos 5 halaman + SSE `/api/events`), satu-satunya tampilan; API web Freqtrade tidak dinyalakan | FastAPI sudah ikut terpasang bersama Freqtrade; tanpa Node/bundler/CDN | React/SvelteKit di atas API yang sama |
 | Operasional | systemd atau Docker di satu VPS | Sederhana | Prometheus + Grafana |
 
 ### Kenapa bukan NautilusTrader
@@ -67,8 +69,8 @@ order. Daftar pair dibuat ulang tiap ±30 menit, berurutan:
 2. Saham bertoken dibuang (`symbolType` Bybit: `xstocks`, `mstocks`).
 3. Umur minimal 30 hari.
 4. Selisih bid/ask paling banyak 0,2%.
-5. Naik di atas 0% dan di bawah 25% dalam 24 jam (batas atas supaya tidak mengejar lonjakan); 8 yang
-   kenaikannya terbesar.
+5. Naik di bawah 25% dalam 24 jam (tanpa batas bawah supaya daftar tidak kosong saat pasar turun; batas
+   atas supaya tidak mengejar lonjakan); 8 yang kenaikannya terbesar.
 
 Stablecoin dan token leverage (3L, 3S, 5L, UP, DOWN, dan sejenisnya) ada di `pair_blacklist`. Posisi yang
 pairnya keluar dari daftar tetap dianalisis dan dijaga stop serta sinyal keluarnya. Pengaman menolak jalan

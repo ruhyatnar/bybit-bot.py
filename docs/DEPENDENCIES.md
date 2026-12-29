@@ -14,6 +14,10 @@ siap pakai untuk sistem yang didukung di bawah.
 | Ruang disk kosong | 5 GB | 10 GB (pustaka ±0,8 GB, sisanya data historis dan log) |
 | CPU | 2 core 64-bit | 4 core |
 
+Catatan: `bybit-bot` dan `bybit-bot-web` (HTML/CSS/JS polos tanpa Node/bundler) saat ini berjalan di
+`tencent-vps` dengan RAM 1,9 GB + swap 4 GB dan 2 vCPU. Ukuran di atas tetap disarankan untuk riset,
+hyperopt, atau beban yang lebih besar.
+
 ## Sistem operasi
 
 | OS | Status | Catatan |

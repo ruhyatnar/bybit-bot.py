@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="id">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Bot Bybit</title>
 <link rel="icon" href="data:,">
 <script src="/static/theme.js"></script>
@@ -10,111 +10,397 @@
 <script src="/static/app.js" defer></script>
 </head>
 <body>
-<div class="page">
-  <header class="topbar">
-    <span class="brand">Bot Bybit</span>
-    <span id="market" class="muted"></span>
-    <span id="mode"></span>
-    <div class="actions">
-      <button type="button" id="theme">Tema gelap</button>
-      <button type="button" id="logout">Keluar</button>
+<a class="skip-link" href="#main">Loncat ke konten utama</a>
+
+<div class="shell">
+  <aside class="sidebar" aria-label="Menu aplikasi">
+    <div class="sidebar-brand">
+      <a href="#/" class="brand-link">
+        <svg class="brand-mark" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M5 17V9"/><path d="M12 19V5"/><path d="M19 15V8"/>
+          <rect x="3" y="11" width="4" height="4" rx="1"/>
+          <rect x="10" y="8" width="4" height="7" rx="1" fill="currentColor"/>
+          <rect x="17" y="10" width="4" height="3" rx="1"/>
+        </svg>
+        <span>Bot Bybit</span>
+      </a>
+      <p id="sidebar-market" class="muted small">Memuat pasar...</p>
     </div>
-  </header>
 
-  <main>
-    <p id="offline" class="notice" role="alert" hidden></p>
-    <section class="state" id="state">
-      <div>
-        <h1 id="headline" tabindex="-1" aria-live="polite">Memuat keadaan bot…</h1>
-        <p id="detail"></p>
+    <nav class="app-nav" id="app-nav" aria-label="Navigasi utama">
+      <a href="#/" data-route="overview" aria-current="page">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="3" y="3" width="7" height="9" rx="1"/>
+          <rect x="14" y="3" width="7" height="5" rx="1"/>
+          <rect x="14" y="12" width="7" height="9" rx="1"/>
+          <rect x="3" y="16" width="7" height="5" rx="1"/>
+        </svg>
+        <span>Ringkasan</span>
+      </a>
+      <a href="#/trade" data-route="trade">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M7 16V4m0 0L3 8m4-4l4 4"/>
+          <path d="M17 8v12m0 0l4-4m-4 4l-4-4"/>
+        </svg>
+        <span>Trade</span>
+      </a>
+      <a href="#/pasar" data-route="markets">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 2L2 7l10 5 10-5-10-5z"/>
+          <path d="M2 17l10 5 10-5"/>
+          <path d="M2 12l10 5 10-5"/>
+        </svg>
+        <span>Pasar</span>
+      </a>
+      <a href="#/sinyal" data-route="signals">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polyline points="22 12 18 12 15 20 9 4 6 12 2 12"/>
+        </svg>
+        <span>Sinyal</span>
+      </a>
+      <a href="#/sistem" data-route="system">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <line x1="4" y1="6" x2="20" y2="6"/><circle cx="9" cy="6" r="2" fill="currentColor"/>
+          <line x1="4" y1="12" x2="20" y2="12"/><circle cx="15" cy="12" r="2" fill="currentColor"/>
+          <line x1="4" y1="18" x2="20" y2="18"/><circle cx="10" cy="18" r="2" fill="currentColor"/>
+        </svg>
+        <span>Sistem</span>
+      </a>
+    </nav>
+
+    <div class="sidebar-foot">
+      <p class="muted small">Hanya baca dan kill switch. Tidak ada akses order atau rahasia API.</p>
+    </div>
+  </aside>
+
+  <div class="workspace">
+    <header class="topbar">
+      <div class="topbar-main">
+        <a href="#/" class="mobile-brand" aria-label="Bot Bybit, ke Ringkasan">
+          <svg class="brand-mark" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M5 17V9"/><path d="M12 19V5"/><path d="M19 15V8"/>
+            <rect x="3" y="11" width="4" height="4" rx="1"/>
+            <rect x="10" y="8" width="4" height="7" rx="1" fill="currentColor"/>
+            <rect x="17" y="10" width="4" height="3" rx="1"/>
+          </svg>
+          <span>Bot Bybit</span>
+        </a>
+        <span class="page-label" id="page-title">Ringkasan</span>
+        <span id="mode" class="badge">Memuat...</span>
+        <span id="market" class="topbar-market muted small"></span>
       </div>
-      <div class="kill" id="kill-box" hidden>
-        <button type="button" class="danger" id="kill">Nyalakan kill switch</button>
-        <p class="small" id="kill-note" role="status">Menjual posisi yang terbuka dan menghentikan pembelian baru.</p>
+
+      <div class="topbar-side">
+        <div class="conn-status" id="conn-box" data-state="connecting">
+          <span class="conn-dot" aria-hidden="true"></span>
+          <span id="conn-label">Menyambung</span>
+          <span class="conn-sep muted" aria-hidden="true">/</span>
+          <span id="updated-ago" class="muted">Menunggu data</span>
+        </div>
+
+        <div class="topbar-actions">
+          <button type="button" class="icon-btn" id="theme" aria-label="Ganti ke tema terang">
+            <svg class="icon-sun" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="4"/>
+              <path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32l1.41-1.41"/>
+            </svg>
+            <svg class="icon-moon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
+              <path d="M21 12.79A9 9 0 1111.21 3a7 7 0 009.79 9.79z"/>
+            </svg>
+            <span class="btn-label" id="theme-label">Tema terang</span>
+          </button>
+          <button type="button" class="icon-btn" id="logout" aria-label="Keluar dari dashboard">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/>
+              <polyline points="16 17 21 12 16 7"/>
+              <line x1="21" y1="12" x2="9" y2="12"/>
+            </svg>
+            <span class="btn-label">Keluar</span>
+          </button>
+        </div>
       </div>
-    </section>
+    </header>
 
-    <div id="content" hidden>
-      <section class="figures" aria-label="Laba/rugi dan batas rugi">
-        <div class="pnl">
-          <h2>Laba/rugi setelah biaya dan pajak</h2>
-          <p class="value" id="pnl"></p>
-          <p class="muted" id="pnl-parts"></p>
-        </div>
-        <div>
-          <h2>Rugi hari ini</h2>
-          <div class="scale" aria-hidden="true"><div class="used" id="daily-bar"></div></div>
-          <p class="scale-text"><span id="daily-used"></span><span id="daily-limit"></span></p>
-          <p class="muted small" id="daily-note"></p>
-        </div>
-        <div>
-          <h2>Rugi total</h2>
-          <div class="scale" aria-hidden="true"><div class="used" id="total-bar"></div></div>
-          <p class="scale-text"><span id="total-used"></span><span id="total-limit"></span></p>
-          <p class="muted small">Di garis batas, kill switch menyala sendiri.</p>
-        </div>
-      </section>
+    <main id="main" tabindex="-1">
+      <p id="offline" class="notice" role="alert" hidden></p>
 
-      <section class="markets">
-        <h2>Pasar yang pernah ditradingkan</h2>
-        <table id="pairs" hidden>
-          <thead><tr>
-            <th scope="col">Pasar</th><th scope="col" class="num">Menang</th>
-            <th scope="col" class="num">Hasil (USDT)</th>
-          </tr></thead>
-          <tbody id="pair-rows"></tbody>
-        </table>
-        <p class="muted small" id="pairs-note" hidden>Menang dan hasil dihitung dari trade selesai, setelah biaya dan pajak.</p>
-        <p class="empty" id="pairs-empty" hidden>Belum ada posisi atau trade. Daftar ini terisi setelah pembelian pertama.</p>
-        <button type="button" id="more-pairs" hidden></button>
-      </section>
-
-      <section class="split price">
-        <div>
-          <div class="head">
-            <h2 id="price-title" tabindex="-1">Harga dan transaksi bot</h2>
-            <div class="ranges" id="ranges" role="group" aria-label="Rentang grafik" hidden>
-              <button type="button" data-bars="72" aria-pressed="false">72 lilin</button>
-              <button type="button" data-bars="200" aria-pressed="true">200 lilin</button>
-              <button type="button" data-bars="0" aria-pressed="false">Semua</button>
-            </div>
+      <section class="view" id="view-overview" data-view="overview" aria-labelledby="headline">
+        <div class="state panel" id="state">
+          <div class="state-copy">
+            <h1 id="headline" tabindex="-1" aria-live="polite">Memuat keadaan bot...</h1>
+            <p id="detail" class="muted">Mengambil status terbaru dari server dashboard.</p>
           </div>
-          <div id="price-body" hidden>
-            <p class="legend small" id="legend"></p>
-            <div class="chart" id="price-chart" role="img"></div>
+          <div class="kill" id="kill-box" hidden>
+            <button type="button" class="danger" id="kill">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M18.36 6.64a9 9 0 11-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/>
+              </svg>
+              <span>Nyalakan kill switch</span>
+            </button>
+            <p class="small" id="kill-note" role="status">Menjual posisi yang terbuka dan menghentikan pembelian baru.</p>
           </div>
-          <p class="empty" id="price-empty">Memuat grafik…</p>
-          <button type="button" id="show-chart-pair" hidden></button>
         </div>
-        <div>
-          <h2>Posisi terbuka</h2>
-          <div id="position"></div>
+
+        <div id="overview-body" hidden>
+          <section class="kpi-grid" aria-label="Ringkasan laba/rugi, batas rugi, dan status">
+            <article class="kpi panel pnl-card" id="pnl-card">
+              <h2 class="kpi-label">Laba/rugi setelah biaya dan pajak</h2>
+              <p class="kpi-value mono" id="pnl"></p>
+              <p class="muted small" id="pnl-parts"></p>
+            </article>
+
+            <article class="kpi panel">
+              <h2 class="kpi-label">Rugi hari ini</h2>
+              <div class="scale" aria-hidden="true"><div class="used" id="daily-bar"></div></div>
+              <p class="scale-text mono small"><span id="daily-used"></span><span id="daily-limit"></span></p>
+              <p class="muted small" id="daily-note"></p>
+            </article>
+
+            <article class="kpi panel">
+              <h2 class="kpi-label">Rugi total</h2>
+              <div class="scale" aria-hidden="true"><div class="used" id="total-bar"></div></div>
+              <p class="scale-text mono small"><span id="total-used"></span><span id="total-limit"></span></p>
+              <p class="muted small">Di garis batas, kill switch menyala sendiri.</p>
+            </article>
+
+            <article class="kpi panel">
+              <h2 class="kpi-label">Status dan heartbeat</h2>
+              <p class="kpi-status" id="bot-status-label">-</p>
+              <p class="mono small" id="heartbeat-ago">-</p>
+              <p class="muted small" id="status-pair-meta">-</p>
+            </article>
+          </section>
+
+          <section class="split price">
+            <article class="panel chart-panel">
+              <div class="panel-head">
+                <h2 id="price-title" tabindex="-1">Harga dan transaksi bot</h2>
+                <div class="ranges" id="ranges" role="group" aria-label="Rentang grafik" hidden>
+                  <button type="button" data-bars="72" aria-pressed="false">72</button>
+                  <button type="button" data-bars="200" aria-pressed="true">200</button>
+                  <button type="button" data-bars="0" aria-pressed="false">Semua</button>
+                </div>
+              </div>
+              <div id="price-body" hidden>
+                <p class="legend small mono" id="legend"></p>
+                <div class="chart" id="price-chart" role="img"></div>
+                <p class="chart-hint muted small">Lilin naik berongga (hijau), lilin turun penuh (merah). Panah menandai waktu beli dan jual bot.</p>
+              </div>
+              <p class="empty" id="price-empty">Memuat grafik...</p>
+              <button type="button" id="show-chart-pair" hidden></button>
+            </article>
+
+            <article class="panel side-panel">
+              <h2>Posisi terbuka</h2>
+              <div id="position">
+                <p class="empty muted">Memuat posisi...</p>
+              </div>
+            </article>
+          </section>
         </div>
       </section>
 
-      <section class="split results">
-        <div>
+      <section class="view" id="view-trade" data-view="trade" aria-labelledby="trade-heading" hidden>
+        <div class="view-head">
+          <div>
+            <h1 id="trade-heading">Riwayat trade selesai</h1>
+            <p class="muted small">Semua angka dihitung setelah biaya transaksi dan pajak penjualan.</p>
+          </div>
+        </div>
+
+        <section class="kpi-grid trade-kpis" aria-label="Ringkasan trade selesai">
+          <article class="kpi panel">
+            <h2 class="kpi-label">Trade selesai</h2>
+            <p class="kpi-value mono" id="trade-count">-</p>
+            <p class="muted small">Total transaksi tertutup</p>
+          </article>
+          <article class="kpi panel">
+            <h2 class="kpi-label">Menang / kalah</h2>
+            <p class="kpi-value mono" id="trade-wl">-</p>
+            <p class="muted small">Trade untung vs rugi/impas</p>
+          </article>
+          <article class="kpi panel">
+            <h2 class="kpi-label">Win rate</h2>
+            <p class="kpi-value mono" id="trade-winrate">-</p>
+            <p class="muted small" id="trade-winrate-note">Dihitung jika ada trade selesai</p>
+          </article>
+          <article class="kpi panel">
+            <h2 class="kpi-label">Total hasil bersih</h2>
+            <p class="kpi-value mono" id="trade-total-pnl">-</p>
+            <p class="muted small">Akumulasi setelah biaya dan pajak</p>
+          </article>
+        </section>
+
+        <article class="panel chart-panel view-block">
           <h2>Laba/rugi kumulatif per trade selesai</h2>
           <div class="chart low" id="pnl-chart" role="img" hidden></div>
-          <p class="empty" id="pnl-empty">Memuat hasil…</p>
+          <p class="empty" id="pnl-empty">Memuat grafik hasil...</p>
+        </article>
+
+        <article class="panel table-panel view-block">
+          <div class="panel-head">
+            <h2>Daftar trade selesai</h2>
+            <span class="muted small" id="trades-meta"></span>
+          </div>
+          <div class="table-wrap">
+            <table id="trades" role="table" hidden>
+              <thead role="rowgroup"><tr role="row">
+                <th role="columnheader">Ditutup</th>
+                <th role="columnheader">Pasar</th>
+                <th role="columnheader" class="num result">Hasil (USDT)</th>
+                <th role="columnheader">Alasan</th>
+                <th role="columnheader" class="num">Beli</th>
+                <th role="columnheader" class="num">Jual</th>
+              </tr></thead>
+              <tbody id="rows" role="rowgroup"></tbody>
+            </table>
+          </div>
+          <p class="empty" id="trades-empty">Memuat trade...</p>
+          <div class="pager">
+            <button type="button" id="more" hidden>Tampilkan lebih banyak</button>
+            <button type="button" id="trades-reset" hidden>Ringkas daftar</button>
+          </div>
+        </article>
+      </section>
+
+      <section class="view" id="view-markets" data-view="markets" aria-labelledby="markets-heading" hidden>
+        <div class="view-head">
+          <div>
+            <h1 id="markets-heading">Pasar dan whitelist</h1>
+            <p class="muted small">Daftar pasar yang dipantau bot saat ini beserta catatan perubahan dan hasil per pasar.</p>
+          </div>
         </div>
-        <div>
-          <h2>Trade selesai</h2>
-          <table id="trades" role="table" hidden>
-            <thead role="rowgroup"><tr role="row">
-              <th role="columnheader">Ditutup</th><th role="columnheader">Pasar</th>
-              <th role="columnheader" class="num result">Hasil (USDT)</th>
-              <th role="columnheader">Alasan</th><th role="columnheader" class="num">Beli</th>
-              <th role="columnheader" class="num">Jual</th>
-            </tr></thead>
-            <tbody id="rows" role="rowgroup"></tbody>
-          </table>
-          <p class="empty" id="trades-empty">Memuat trade…</p>
-          <button type="button" id="more" hidden></button>
+
+        <p id="markets-error" class="notice" role="alert" hidden></p>
+
+        <article class="panel view-block">
+          <div class="panel-head">
+            <h2>Whitelist aktif saat ini</h2>
+            <span class="muted small" id="current-pairs-count"></span>
+          </div>
+          <div id="current-pairs" class="chip-list" hidden></div>
+          <p class="empty" id="current-pairs-empty">Memuat whitelist aktif...</p>
+        </article>
+
+        <article class="panel table-panel view-block">
+          <div class="panel-head">
+            <h2>Ringkasan per pasar</h2>
+            <span class="muted small">Klik nama pasar untuk membuka grafiknya di Ringkasan.</span>
+          </div>
+          <div class="table-wrap">
+            <table id="pairs" hidden>
+              <thead><tr>
+                <th scope="col">Pasar</th>
+                <th scope="col" class="num">Menang</th>
+                <th scope="col" class="num">Hasil (USDT)</th>
+              </tr></thead>
+              <tbody id="pair-rows"></tbody>
+            </table>
+          </div>
+          <p class="muted small" id="pairs-note" hidden>Menang dan hasil dihitung dari trade selesai, setelah biaya dan pajak.</p>
+          <p class="empty" id="pairs-empty">Memuat ringkasan pasar...</p>
+          <div class="pager">
+            <button type="button" id="more-pairs" hidden></button>
+          </div>
+        </article>
+
+        <article class="panel table-panel view-block">
+          <h2>Riwayat perubahan whitelist</h2>
+          <div class="table-wrap">
+            <table id="history-table" class="responsive-cards" hidden>
+              <thead><tr>
+                <th scope="col">Waktu</th>
+                <th scope="col">Timeframe</th>
+                <th scope="col">Daftar pasar</th>
+              </tr></thead>
+              <tbody id="history-rows"></tbody>
+            </table>
+          </div>
+          <p class="empty" id="history-empty">Memuat riwayat whitelist...</p>
+        </article>
+      </section>
+
+      <section class="view" id="view-signals" data-view="signals" aria-labelledby="signals-heading" hidden>
+        <div class="view-head">
+          <div>
+            <h1 id="signals-heading">Jurnal sinyal</h1>
+            <p class="muted small">Catatan keputusan entry yang diterima atau ditolak oleh pengaman risiko.</p>
+          </div>
+        </div>
+
+        <p class="info-note">Fase 3 ditunda. Nilai <code>shadow_p_up</code> hanya dicatat untuk pengamatan (tidak mempengaruhi keputusan beli) dan tampil <code>-</code> saat file model belum tersedia.</p>
+        <p id="signals-error" class="notice" role="alert" hidden></p>
+
+        <article class="panel table-panel view-block">
+          <div class="panel-head signals-head">
+            <div class="filter-group" id="signal-filters" role="group" aria-label="Filter keputusan sinyal">
+              <button type="button" data-filter="all" aria-pressed="true">Semua</button>
+              <button type="button" data-filter="allowed" aria-pressed="false">Diterima</button>
+              <button type="button" data-filter="blocked" aria-pressed="false">Ditolak</button>
+            </div>
+            <span class="muted small mono" id="signals-meta"></span>
+          </div>
+
+          <div class="table-wrap">
+            <table id="signals-table" class="responsive-cards" hidden>
+              <thead><tr>
+                <th scope="col">Waktu</th>
+                <th scope="col">Pair</th>
+                <th scope="col">Keputusan</th>
+                <th scope="col">Alasan</th>
+                <th scope="col" class="num">Stake (USDT)</th>
+                <th scope="col" class="num">Harga</th>
+                <th scope="col" class="num">Stop</th>
+                <th scope="col" class="num">shadow_p_up</th>
+              </tr></thead>
+              <tbody id="signal-rows"></tbody>
+            </table>
+          </div>
+          <p class="empty" id="signals-empty">Memuat jurnal sinyal...</p>
+          <div class="pager">
+            <button type="button" id="more-signals" hidden>Tampilkan lebih banyak</button>
+          </div>
+        </article>
+      </section>
+
+      <section class="view" id="view-system" data-view="system" aria-labelledby="system-heading" hidden>
+        <div class="view-head">
+          <div>
+            <h1 id="system-heading">Sistem dan konfigurasi</h1>
+            <p class="muted small">Ringkasan parameter aktif, batas risiko, status heartbeat, dan cadangan terakhir.</p>
+          </div>
+          <button type="button" id="system-refresh">Muat ulang</button>
+        </div>
+
+        <p class="info-note">Dashboard <code>bot-web</code> bersifat hanya baca (kecuali menyalakan kill switch). Kunci API, kata sandi, dan log systemd tidak ditampilkan di sini.</p>
+        <p id="system-error" class="notice" role="alert" hidden></p>
+        <p class="empty" id="system-empty">Memuat informasi sistem...</p>
+
+        <div id="system-body" class="system-grid" hidden>
+          <article class="panel">
+            <h2>Status dan operasi</h2>
+            <dl class="facts" id="sys-status-facts"></dl>
+          </article>
+
+          <article class="panel">
+            <h2>Konfigurasi strategi</h2>
+            <dl class="facts" id="sys-config-facts"></dl>
+          </article>
+
+          <article class="panel">
+            <h2>Aturan risiko dan biaya</h2>
+            <dl class="facts" id="sys-risk-facts"></dl>
+          </article>
+
+          <article class="panel">
+            <h2>Cadangan terakhir</h2>
+            <dl class="facts" id="sys-backup-facts" hidden></dl>
+            <p class="empty muted" id="sys-backup-empty" hidden>Belum ada file cadangan yang tercatat.</p>
+          </article>
         </div>
       </section>
-    </div>
-  </main>
+    </main>
+  </div>
 </div>
 
 <dialog id="kill-dialog" aria-labelledby="kill-title" aria-describedby="kill-effect kill-permanent">

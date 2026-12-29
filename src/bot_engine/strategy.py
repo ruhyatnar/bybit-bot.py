@@ -29,6 +29,7 @@ from .guard import TradingGuard, assert_run_allowed, pnl_after_tax
 
 logger = logging.getLogger("bot.strategy")
 CHART_CANDLES = 500
+CHART_WRITE_INTERVAL_S = 5.0
 
 
 class GuardedSpotStrategy(IStrategy):
@@ -76,7 +77,8 @@ class GuardedSpotStrategy(IStrategy):
         self._stops: dict[int, float] = {}
         self._kill_sent = False
         self._charts: dict[str, dict[str, Any]] = {}
-        self._chart_written: dict[str, Any] | None = None
+        self._chart_written: tuple[str, tuple[str, ...], tuple[tuple[Any, ...], ...]] | None = None
+        self._chart_written_at: float | None = None
 
     def add_signal_columns(self, dataframe: DataFrame) -> DataFrame:
         """Kolom cross_up, cross_down, stop_low, dan kolom garis grafik."""
@@ -100,26 +102,99 @@ class GuardedSpotStrategy(IStrategy):
             times = [int(d.timestamp()) for d in last["date"]]
             rows = last[columns].astype(float).to_numpy().tolist()
             candles = [[t, *row] for t, row in zip(times, rows, strict=True)]
+            prev = self._charts.get(pair)
+            prev_candles = prev.get("candles") if prev else None
+            if candles and prev_candles and prev_candles[-1][0] > candles[-1][0]:
+                # Pertahankan lilin berjalan yang lebih baru dan selaraskan indikator sementara.
+                candles.append([*prev_candles[-1][:5], *candles[-1][5:]])
+                if len(candles) > CHART_CANDLES:
+                    del candles[:-CHART_CANDLES]
             labels = [label for _, label in self.chart_lines]
             self._charts[pair] = {"pair": pair, "candles": candles, "lines": labels}
-            self._write_chart()
+            self._write_chart(force_pair=pair)
         except Exception:
             logger.exception("Data grafik untuk dashboard gagal dibuat")
 
-    def _write_chart(self) -> None:
+    def _display_pair(self, held: list[str] | None = None) -> str | None:
+        """Pilih satu pair grafik: posisi terbuka, lalu pair di config, lalu urutan whitelist."""
+        if held is None:
+            held = [t.pair for t in Trade.get_trades_proxy(is_open=True)]
+        listed = sorted(self.dp.current_whitelist(), key=lambda p: p != self.bot_cfg.pair)
+        return next((p for p in [*held, *listed] if p in self._charts), None)
+
+    def _update_live_chart(self, now: datetime, known: dict[str, float], held: list[str]) -> None:
+        """Perbarui lilin berjalan dengan harga live lalu tulis grafik (dibatasi interval)."""
+        try:
+            pair = self._display_pair(held)
+            if pair is None:
+                return
+            candles = self._charts[pair].get("candles")
+            if candles:
+                try:
+                    price = float(known[pair]) if pair in known else self._price(pair)
+                except Exception:
+                    logger.exception("Harga live untuk lilin berjalan gagal diambil")
+                else:
+                    if math.isfinite(price) and price > 0:
+                        interval = TIMEFRAME_SECONDS[self.timeframe]
+                        bucket = (int(now.astimezone(UTC).timestamp()) // interval) * interval
+                        last_candle = candles[-1]
+                        if bucket == last_candle[0]:
+                            last_candle[2] = max(float(last_candle[2]), price)
+                            last_candle[3] = min(float(last_candle[3]), price)
+                            last_candle[4] = price
+                        elif bucket > last_candle[0]:
+                            # Indikator dibawa maju sementara hingga analisis lilin tertutup
+                            # berikutnya berjalan.
+                            candles.append([bucket, price, price, price, price, *last_candle[5:]])
+                            if len(candles) > CHART_CANDLES:
+                                del candles[:-CHART_CANDLES]
+            self._write_chart(now=now, pair=pair)
+        except Exception:
+            logger.exception("Lilin berjalan untuk dashboard gagal diperbarui")
+
+    def _write_chart(
+        self,
+        *,
+        now: datetime | None = None,
+        held: list[str] | None = None,
+        pair: str | None = None,
+        force_pair: str | None = None,
+    ) -> None:
         """Satu grafik saja: pair yang posisinya terbuka, lalu pair di config, lalu urutan daftar.
 
         Dipanggil juga tiap putaran, karena pair yang baru dibeli tidak dianalisis ulang sampai
-        lilin berikutnya.
+        lilin berikutnya. Penulisan dibatasi `CHART_WRITE_INTERVAL_S` detik kecuali pair berubah
+        atau ada lilin tertutup baru dari `_publish_chart`.
         """
         try:
-            held = [t.pair for t in Trade.get_trades_proxy(is_open=True)]
-            listed = sorted(self.dp.current_whitelist(), key=lambda p: p != self.bot_cfg.pair)
-            pair = next((p for p in [*held, *listed] if p in self._charts), None)
-            if pair is None or self._charts[pair] is self._chart_written:
+            if pair is None:
+                pair = self._display_pair(held)
+            if pair is None:
                 return
-            write_json(self._chart_file, self._charts[pair])
-            self._chart_written = self._charts[pair]
+            chart = self._charts[pair]
+            snapshot = (
+                pair,
+                tuple(chart["lines"]),
+                tuple(tuple(row) for row in chart["candles"]),
+            )
+            now_ts = (now or datetime.now(UTC)).astimezone(UTC).timestamp()
+            forced = force_pair is not None and pair == force_pair
+            pair_changed = self._chart_written is None or self._chart_written[0] != pair
+            if not forced and not pair_changed:
+                if snapshot == self._chart_written:
+                    return
+                elapsed = (
+                    float("inf")
+                    if self._chart_written_at is None
+                    else now_ts - self._chart_written_at
+                )
+                if 0 <= elapsed < CHART_WRITE_INTERVAL_S:
+                    return
+            payload = {**chart, "updated_at": now_ts}
+            write_json(self._chart_file, payload)
+            self._chart_written = snapshot
+            self._chart_written_at = now_ts
         except Exception:
             logger.exception("Data grafik untuk dashboard gagal ditulis")
 
@@ -135,11 +210,17 @@ class GuardedSpotStrategy(IStrategy):
 
     def _tick(self, now: datetime, rates: dict[str, float] | None = None) -> None:
         """`rates` = harga yang sudah diketahui, hanya berlaku untuk pair yang disebut."""
-        known = rates or {}
+        known = dict(rates) if rates else {}
         trades = Trade.get_trades_proxy()
+
+        def price_for(pair: str) -> float:
+            if pair not in known:
+                known[pair] = self._price(pair)
+            return known[pair]
+
         pnl = pnl_after_tax(
             trades,
-            lambda pair: known[pair] if pair in known else self._price(pair),
+            price_for,
             self.bot_cfg.risk.sell_tax_rate,
             self.tax_in_fee,
         )
@@ -147,12 +228,13 @@ class GuardedSpotStrategy(IStrategy):
         if self.guard.killed and self.trading and not self._kill_sent:
             self._kill_sent = True
             self.dp.send_msg(f"KILL SWITCH aktif: {self.guard.state.kill_reason}", always_send=True)
+        if self.trading:
+            self._update_live_chart(now, known, [t.pair for t in trades if t.is_open])
 
     def bot_loop_start(self, current_time: datetime, **kwargs: Any) -> None:
         self.guard.ready = False  # tick yang gagal = tidak ada entry di putaran ini
         self._tick(current_time)
         if self.trading:
-            self._write_chart()
             self._journal_pairs(current_time)
 
     def _journal_pairs(self, now: datetime) -> None:

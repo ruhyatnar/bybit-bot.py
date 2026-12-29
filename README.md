@@ -44,13 +44,13 @@ komputer sendiri dengan harga nyata, tanpa akun dan tanpa kunci.
 | Path | Isi |
 | --- | --- |
 | `CLAUDE.md` | Aturan proyek yang dibaca Claude Code otomatis |
-| `docs/` | Arsitektur, rencana fase, catatan riset, operasi, deploy, prompt, dependensi |
+| `docs/` | Arsitektur, desain dashboard, rencana fase, catatan riset, operasi, deploy, prompt, dependensi |
 | `src/bot_core` | Konfigurasi, RiskGuard, biaya dan pajak, sinyal contoh, backtest sederhana |
-| `src/bot_engine` | Perintah `bot` dan penghubung ke Freqtrade |
-| `src/bot_web` | Dashboard FastAPI: login, grafik, kill switch |
+| `src/bot_engine` | Perintah `bot` dan penghubung ke Freqtrade (termasuk lilin berjalan live tiap 5 detik) |
+| `src/bot_web` | Dashboard FastAPI 5 halaman (Ringkasan, Trade, Pasar, Sinyal, Sistem): tema gelap/terang, SSE, grafik lilin live, kill switch |
 | `deploy/` | Layanan systemd; caranya di `docs/OPERASI.md` |
 | `src/bot_agent` | Agen riset Pydantic AI + Claude, hanya bisa backtest |
-| `user_data/strategies` | `EmaCrossSpot` (contoh), `BreakoutSpot` (sendiri, 4h) dan `LgbmSpot`; dua terakhir ditolak di live. Pilih lewat `strategy_name` |
+| `user_data/strategies` | `EmaCrossSpot` (contoh), `BreakoutSpot` (4h), `TrendSpot` (1h, demo), `RandomSpot` (uji alur order demo), dan `LgbmSpot`; keempat strategi terakhir ditolak di live. Pilih lewat `strategy_name` |
 | `research/` | Unduh lilin ke CSV, fitur, walk-forward LightGBM |
 | `tests/` | Tes, termasuk Freqtrade asli melawan server Bybit tiruan |
 

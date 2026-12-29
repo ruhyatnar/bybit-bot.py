@@ -5,11 +5,12 @@ Tidak memuat kunci Bybit dan tidak bisa mengirim order. Kill switch tidak bisa d
 
 from __future__ import annotations
 
+import asyncio
 import json
 import math
 import sqlite3
 import time
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -17,7 +18,7 @@ from urllib.parse import urlsplit
 
 import uvicorn
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request, Response
-from fastapi.responses import FileResponse, RedirectResponse
+from fastapi.responses import FileResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -35,6 +36,8 @@ from bot_core.state import (
     db_path,
     kill_path,
     load_state,
+    pairs_path,
+    signals_path,
     state_path,
 )
 
@@ -42,6 +45,9 @@ from .auth import COOKIE, MIN_PASSWORD, SESSION_S, Auth
 
 STATIC = Path(__file__).parent / "static"
 TRADES_SHOWN = 500
+JOURNAL_SHOWN = 200
+SSE_POLL_S = 1.0
+SSE_KEEPALIVE_S = 15.0
 SECURITY_HEADERS = {
     # Lightweight Charts menulis atribut style, jadi style-src butuh 'unsafe-inline'.
     "Content-Security-Policy": "default-src 'none'; script-src 'self'; connect-src 'self'; "
@@ -96,6 +102,67 @@ class Status(BaseModel):
     total_loss: LossUsage
 
 
+class PairSnapshot(BaseModel):
+    ts_ms: int
+    timeframe: str
+    pairs: list[str]
+
+
+class PairsResponse(BaseModel):
+    current: list[str]
+    history: list[PairSnapshot]
+    totals: list[PairTotal]
+
+
+class SignalItem(BaseModel):
+    ts_ms: int
+    pair: str
+    timeframe: str
+    candle_open_ms: int
+    allowed: bool
+    reason: str
+    stake_usdt: float | None
+    rate: float | None
+    stop: float | None
+    shadow_p_up: float | None
+
+
+class SignalsResponse(BaseModel):
+    items: list[SignalItem]
+    total: int
+
+
+class RiskInfo(BaseModel):
+    risk_per_trade: float
+    max_daily_loss: float
+    max_total_drawdown: float
+    max_open_positions: int
+    fee_rate: float
+    sell_tax_rate: float
+
+
+class BackupInfo(BaseModel):
+    name: str
+    size_bytes: int
+    modified_at: float
+
+
+class SystemInfo(BaseModel):
+    mode: str
+    strategy_name: str
+    timeframe: str
+    pair_mode: str
+    pair: str
+    capital_usdt: float
+    risk: RiskInfo
+    started: bool
+    running: bool
+    updated_at: float | None
+    kill_switch: bool
+    kill_reason: str
+    last_backup: BackupInfo | None
+
+
 class Login(BaseModel):
     password: str
 
@@ -138,6 +205,166 @@ def _pair_totals(closed: Sequence[ClosedTrade], opened: Sequence[OpenTrade]) -> 
     ]
 
 
+def _finite_float(value: Any) -> float | None:
+    """Kembalikan float berhingga, atau None untuk bool, bukan angka, NaN, dan Inf."""
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return None
+    number = float(value)
+    return number if math.isfinite(number) else None
+
+
+def _finite_int(value: Any) -> int | None:
+    """Kembalikan int (bukan bool), atau None."""
+    if isinstance(value, bool) or not isinstance(value, int):
+        return None
+    return value
+
+
+def _read_jsonl(path: Path) -> list[dict[str, Any]]:
+    """Baca objek JSON per baris; file hilang atau baris rusak dilewati."""
+    try:
+        lines = path.read_bytes().splitlines()
+    except FileNotFoundError:
+        return []
+    records: list[dict[str, Any]] = []
+    for raw_line in lines:
+        text = raw_line.strip()
+        if not text:
+            continue
+        try:
+            item = json.loads(text.decode("utf-8"))
+        except (UnicodeDecodeError, ValueError):
+            continue
+        if isinstance(item, dict):
+            records.append(item)
+    return records
+
+
+def _read_pairs_history(path: Path) -> list[PairSnapshot]:
+    """Riwayat whitelist pair terbaru lebih dulu, dibatasi `JOURNAL_SHOWN`."""
+    history: list[PairSnapshot] = []
+    for raw in reversed(_read_jsonl(path)):
+        ts_ms = _finite_int(raw.get("ts_ms"))
+        timeframe = raw.get("timeframe")
+        raw_pairs = raw.get("pairs")
+        if (
+            ts_ms is None
+            or not isinstance(timeframe, str)
+            or not isinstance(raw_pairs, list)
+            or not all(isinstance(p, str) for p in raw_pairs)
+        ):
+            continue
+        history.append(PairSnapshot(ts_ms=ts_ms, timeframe=timeframe, pairs=list(raw_pairs)))
+        if len(history) >= JOURNAL_SHOWN:
+            break
+    return history
+
+
+def _read_signals(path: Path) -> SignalsResponse:
+    """Sinyal terbaru lebih dulu, dibatasi `JOURNAL_SHOWN`; `total` menghitung semua baris sah."""
+    items: list[SignalItem] = []
+    total = 0
+    for raw in reversed(_read_jsonl(path)):
+        ts_ms = _finite_int(raw.get("ts_ms"))
+        pair = raw.get("pair")
+        timeframe = raw.get("timeframe")
+        candle_open_ms = _finite_int(raw.get("candle_open_ms"))
+        allowed = raw.get("allowed")
+        reason = raw.get("reason")
+        if (
+            ts_ms is None
+            or not isinstance(pair, str)
+            or not isinstance(timeframe, str)
+            or candle_open_ms is None
+            or not isinstance(allowed, bool)
+            or not isinstance(reason, str)
+        ):
+            continue
+        total += 1
+        if len(items) < JOURNAL_SHOWN:
+            items.append(
+                SignalItem(
+                    ts_ms=ts_ms,
+                    pair=pair,
+                    timeframe=timeframe,
+                    candle_open_ms=candle_open_ms,
+                    allowed=allowed,
+                    reason=reason,
+                    stake_usdt=_finite_float(raw.get("stake_usdt")),
+                    rate=_finite_float(raw.get("rate")),
+                    stop=_finite_float(raw.get("stop")),
+                    shadow_p_up=_finite_float(raw.get("shadow_p_up")),
+                )
+            )
+    return SignalsResponse(items=items, total=total)
+
+
+def _last_backup(root: Path) -> BackupInfo | None:
+    """Cari file cadangan `.zip` terbaru di `backups/` berdasarkan `st_mtime`; abaikan symlink."""
+    folder = root / "backups"
+    if not folder.is_dir():
+        return None
+    newest: tuple[float, BackupInfo] | None = None
+    for path in folder.glob("*.zip"):
+        try:
+            if path.is_symlink() or not path.is_file():
+                continue
+            st = path.stat(follow_symlinks=False)
+        except OSError:
+            continue
+        info = BackupInfo(name=path.name, size_bytes=st.st_size, modified_at=st.st_mtime)
+        if newest is None or st.st_mtime > newest[0]:
+            newest = (st.st_mtime, info)
+    return newest[1] if newest is not None else None
+
+
+def _file_fingerprint(path: Path) -> tuple[int, int] | None:
+    try:
+        st = path.stat()
+    except FileNotFoundError:
+        return None
+    return (st.st_mtime_ns, st.st_size)
+
+
+def _watch_fingerprint(
+    root: Path, mode: str
+) -> tuple[tuple[int, int] | None, tuple[int, int] | None, bool]:
+    """Sidik jari `state`, `chart`, dan keberadaan kill switch untuk aliran SSE."""
+    return (
+        _file_fingerprint(state_path(root, mode)),
+        _file_fingerprint(chart_path(root, mode)),
+        kill_path(root).exists(),
+    )
+
+
+async def _event_stream(
+    request: Request,
+    root: Path,
+    mode: str,
+    *,
+    poll_s: float = SSE_POLL_S,
+    keepalive_s: float = SSE_KEEPALIVE_S,
+    sleep: Callable[[float], Awaitable[Any]] = asyncio.sleep,
+    clock: Callable[[], float] = time.monotonic,
+    now: Callable[[], float] = time.time,
+) -> AsyncIterator[str]:
+    """Kirim event SSE saat `state`, `chart`, atau kill switch berubah."""
+    last_fp = _watch_fingerprint(root, mode)
+    last_sent = clock()
+    while not await request.is_disconnected():
+        await sleep(poll_s)
+        if await request.is_disconnected():
+            break
+        current_fp = _watch_fingerprint(root, mode)
+        if current_fp != last_fp:
+            last_fp = current_fp
+            last_sent = clock()
+            yield f"event: update\ndata: {json.dumps({'ts': now()})}\n\n"
+        elif clock() - last_sent >= keepalive_s:
+            last_sent = clock()
+            yield ": keepalive\n\n"
+
+
 def create_app(root: Path, cfg: BotConfig, mode: Mode, password: str) -> FastAPI:
     app = FastAPI(title="Bot Bybit", docs_url=None, redoc_url=None, openapi_url=None)
     auth = Auth(password)
@@ -166,7 +393,8 @@ def create_app(root: Path, cfg: BotConfig, mode: Mode, password: str) -> FastAPI
         response.headers.update(SECURITY_HEADERS)
         # Berkas statis pun divalidasi ulang, supaya versi lama tidak dipakai setelah pembaruan.
         api = request.url.path.startswith("/api/")
-        response.headers["Cache-Control"] = "no-store" if api else "no-cache"
+        if "cache-control" not in response.headers:
+            response.headers["Cache-Control"] = "no-store" if api else "no-cache"
         return response
 
     @app.exception_handler(sqlite3.Error)
@@ -279,6 +507,61 @@ def create_app(root: Path, cfg: BotConfig, mode: Mode, password: str) -> FastAPI
         if pair is not None and pair != chart_pair:
             return {"pair": pair, "candles": [], "chart_pair": chart_pair}
         return {"pair": chart_pair, **data}
+
+    @api.get("/events")
+    async def events(request: Request) -> StreamingResponse:
+        return StreamingResponse(
+            _event_stream(request, root, mode),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        )
+
+    @api.get("/pairs")
+    def pairs() -> PairsResponse:
+        history = _read_pairs_history(pairs_path(root, mode))
+        closed = read_closed_trades(db_path(root, mode), tax)
+        opened = read_open_trades(db_path(root, mode))
+        return PairsResponse(
+            current=list(history[0].pairs) if history else [],
+            history=history,
+            totals=_pair_totals(closed, opened),
+        )
+
+    @api.get("/signals")
+    def signals() -> SignalsResponse:
+        return _read_signals(signals_path(root, mode))
+
+    @api.get("/system")
+    def system() -> SystemInfo:
+        try:
+            state = load_state(state_path(root, mode))
+        except StateError as e:
+            raise HTTPException(500, str(e)) from e
+        known = state or BotState()
+        killed = kill_path(root).exists() or known.killed
+        r = cfg.risk
+        return SystemInfo(
+            mode=mode,
+            strategy_name=cfg.strategy_name,
+            timeframe=cfg.timeframe,
+            pair_mode=cfg.pair_mode,
+            pair=cfg.pair,
+            capital_usdt=cfg.capital_usdt,
+            risk=RiskInfo(
+                risk_per_trade=r.risk_per_trade,
+                max_daily_loss=r.max_daily_loss,
+                max_total_drawdown=r.max_total_drawdown,
+                max_open_positions=r.max_open_positions,
+                fee_rate=r.fee_rate,
+                sell_tax_rate=r.sell_tax_rate,
+            ),
+            started=state is not None,
+            running=known.running(time.time()),
+            updated_at=known.updated_at if state else None,
+            kill_switch=killed,
+            kill_reason=(known.kill_reason or "dinyalakan manual") if killed else "",
+            last_backup=_last_backup(root),
+        )
 
     @api.post("/kill")
     def kill(body: KillRequest) -> dict[str, bool]:

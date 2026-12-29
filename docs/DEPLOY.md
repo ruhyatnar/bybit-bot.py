@@ -48,7 +48,9 @@ Panduan resmi: [Private web app](https://developers.cloudflare.com/cloudflare-on
 Panduan resmi: [Tunnel](https://developers.cloudflare.com/tunnel/get-started/).
 
 `WEB_ADDR` tidak perlu diubah dan port di firewall tidak perlu dibuka. `bot-web` satu-satunya tampilan web; API web
-Freqtrade tidak dinyalakan, jadi tidak ada port lain untuk dipasang ke tunnel.
+Freqtrade tidak dinyalakan, jadi tidak ada port lain untuk dipasang ke tunnel. Endpoint SSE `/api/events`
+sudah mengirim header `X-Accel-Buffering: no`; jika proxy tetap menahan aliran atau memutusnya, dashboard
+otomatis turun ke polling 10 detik.
 
 ## 4. Periksa
 

@@ -31,13 +31,19 @@ bahasa Indonesia; jawab dan tulis komentar kode dalam bahasa Indonesia.
 - `src/bot_core` — tanpa jaringan dan tanpa Freqtrade: `config`, `risk`, `costs`, `signals`, `backtest`,
   `features` dan `model` (fitur dan model LightGBM), `journal` (baca catatan trade SQLite), `state` (keadaan yang selamat dari restart), `env` (.env dan pemilihan mode).
 - `src/bot_engine` — `cli` (perintah `bot`), `ftconfig` (konfigurasi Freqtrade tanpa rahasia), `guard`
-  (`TradingGuard`), `strategy` (`GuardedSpotStrategy`: semua callback risiko), `ft` (menjalankan Freqtrade), `watch` (peringatan detak jantung dan cadangan).
+  (`TradingGuard`), `strategy` (`GuardedSpotStrategy`: semua callback risiko, jurnal sinyal/whitelist,
+  dan lilin berjalan live di `chart.<mode>.json` dengan throttle 5 detik), `ft` (menjalankan Freqtrade),
+  `watch` (peringatan detak jantung dan cadangan).
 - `user_data/strategies/` — hanya sinyal masuk dan keluar, dipilih lewat `strategy_name`. `EmaCrossSpot` memakai
-  `bot_core.signals` yang sama dengan backtest sederhana. `BreakoutSpot` (penembusan 100/50, hanya 4h, ditolak di
-  live; lihat `docs/FASE1.md`) juga. `LgbmSpot` memuat `models/lgbm.txt` dan hanya untuk riset:
-  ditolak di live.
-- `src/bot_web` — FastAPI dengan login, hanya di 127.0.0.1. Hanya membaca `data/`; satu-satunya yang ditulis adalah
-  file kill switch. Baca `docs/DESIGN.md` sebelum mengubah tampilannya.
+  `bot_core.signals` yang sama dengan backtest sederhana. `BreakoutSpot` (penembusan 100/50, hanya 4h),
+  `TrendSpot` (1h, demo), `RandomSpot` (uji alur order demo), dan `LgbmSpot` (memuat `models/lgbm.txt`)
+  semuanya ditolak di live. Lihat `docs/FASE1.md` dan `docs/DEMO_LOG.md`.
+- `src/bot_web` — FastAPI 5 halaman dengan hash routing (`#/`, `#/trade`, `#/pasar`, `#/sinyal`, `#/sistem`),
+  login, hanya di 127.0.0.1, tema OLED gelap bawaan + terang, SSE `/api/events` (fallback polling 10 detik),
+  endpoint `/api/pairs`, `/api/signals`, dan `/api/system` (tanpa `.env` dan melewati symlink pada
+  `last_backup`). Hanya membaca `data/`; satu-satunya yang ditulis adalah file kill switch. Semua warna di
+  `app.css` wajib berupa variabel CSS (`test_colours_are_only_css_variables`). Baca `docs/DESIGN.md` sebelum
+  mengubah tampilannya.
 - `deploy/` — layanan systemd; caranya di `docs/OPERASI.md`. Dashboard lewat Cloudflare: `docs/DEPLOY.md`.
 - `src/bot_agent` — agen Pydantic AI dengan dua alat backtest (EMA cross, breakout) dan satu jatah percobaan bersama.
 - `research/` — `fetch_klines.py`, `train_example.py`, `compare_rules.py`. Baca `docs/RISET.md` sebelum riset baru: data sampai
