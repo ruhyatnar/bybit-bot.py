@@ -132,7 +132,7 @@ Butir lama:
 
 ## Usulan dari audit fitur Freqtrade 2026.11 (30 Des 2026)
 
-Keputusan pemilik 30 Des 2026 (direkomendasikan rig, disetujui): protections dengan nilai di bawah; log uji maju hanya berisi hasil final; prosedur manual saat bot mati tanpa Telegram; halaman Sistem dikelompokkan; identitas visual OLED dipertahankan dengan hierarki yang diperkuat. Status per butir di bawah.
+Keputusan pemilik 30 Des 2026 (direkomendasikan rig, disetujui): protections dengan nilai di bawah; log uji maju hanya berisi hasil final; prosedur manual saat bot mati tanpa Telegram; halaman Sistem dikelompokkan; identitas visual OLED dipertahankan dengan hierarki yang diperkuat. Restart: penanda berhenti (`BotState.stopped`) menggantikan jeda 60 detik setelah berhenti normal (commit 25ef0f9). Status per butir di bawah.
 
 Sumber: `docs/FREQTRADE_FITUR.md` (72 fitur: 34 SUDAH, 7 SENGAJA TIDAK, 2 BELUM PERLU, 29 BELUM TIDAK PERLU, angka setelah protections dipasang). Tidak ada
 yang mengubah `config/bot.example.toml` atau validasi `bot_core.config` tanpa keputusan pemilik.
@@ -142,8 +142,8 @@ yang mengubah `config/bot.example.toml` atau validasi `bot_core.config` tanpa ke
 - [x] **Protection `StoplossGuard`** (kunci entry setelah beberapa stop dalam lookback). Hanya menahan entry. Dipasang: 2 stop dalam 24 candle mengunci entry 12 candle (`src/bot_engine/protections.py`).
 - [x] **Protection `MaxDrawdown`** sebagai lapisan kedua di bawah `max_total_drawdown`. Harus lebih ketat dari batas yang ada, tidak boleh melonggarkan. Dipasang: drawdown 5% dalam 72 candle mengunci entry 24 candle.
 - [x] **Protection `CooldownPeriod`** setelah keluar posisi. Dipasang: jeda 1 candle per pair.
-- [ ] **Protections ikut dicek di `assert_run_allowed` dan tes `ftconfig`** supaya tidak bisa dimatikan diam-diam (setelah 3 sampai 5 selesai). Sebagian: tes nilai ada di `tests/test_engine.py`, belum di `assert_run_allowed`.
-- [ ] **`lookahead-analysis` dan `recursive-analysis`** sekali jalan untuk `EmaCrossSpot` dan `BreakoutSpot`, hasil dicatat di `docs/FASE1.md`. Tanpa perubahan kode trading; jalankan saat bot tidak sibuk.
+- [x] **Protections ikut dicek di `assert_run_allowed` dan tes `ftconfig`** supaya tidak bisa dimatikan diam-diam (setelah 3 sampai 5 selesai). Dipasang: tes nilai terkunci di `tests/test_engine.py` dan `assert_protections_pinned` di `bot_start` (`src/bot_engine/protections.py`). `assert_run_allowed` tidak menerima objek strategi, dan ftconfig tidak memuat protections (protections ada di strategi), jadi keduanya tidak diperiksa di sana.
+- [x] **`lookahead-analysis` dan `recursive-analysis`** sekali jalan untuk `EmaCrossSpot` dan `BreakoutSpot`, hasil dicatat di `docs/FASE1.md`. Tanpa perubahan kode trading; jalankan saat bot tidak sibuk. Dijalankan 30 Des 2026 (lihat `docs/FASE1.md`): EmaCrossSpot tanpa bias terdeteksi tetapi sampelnya kecil (20 sinyal); BreakoutSpot belum bisa diuji (0 trade); recursive dua tahun gagal dan belum diselidiki.
 - [ ] **Kaji `stoploss_on_exchange` untuk spot Bybit** setiap Freqtrade naik versi (cek `bybit.py` `_ft_has`). Jika didukung, nyalakan hanya setelah uji demo dan keputusan pemilik.
 
 Catatan: protections hanya menahan entry baru. Tidak satu pun usulan ini bisa menjual posisi terbuka saat bot mati; itu hanya bisa lewat sisi bursa atau tindakan manual.

@@ -92,7 +92,7 @@ Langkah, berurutan:
 
 1. Cek keadaan: buka Ringkasan di dashboard atau jalankan `uv run bot status`. Catat pair, harga masuk, dan stop.
 2. Nyalakan bot lagi: `systemctl --user restart bybit-bot` atau `uv run bot run`. Ini langkah utama, karena stop kembali
-   dijaga dan penjualan tetap tercatat di database. Restart butuh sekitar 70 detik sampai aktif; selama itu stop belum
+   dijaga dan penjualan tetap tercatat di database. Sejak 30 Des 2026, restart sekitar 7 sampai 12 detik sampai proses baru berjalan (diukur dari log); selama itu stop belum
    dijaga.
 3. Jika bot tidak bisa menyala dan harga sudah dekat atau di bawah stop: jalankan `uv run bot kill`, lalu nyalakan bot.
    Kill switch membuat bot menutup posisi lewat jalurnya sendiri. Langkah ini **belum diuji di VPS**; uji dulu di demo

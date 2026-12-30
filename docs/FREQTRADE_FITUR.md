@@ -166,7 +166,7 @@ Dihitung dari baris tabel di bawah (satu baris = satu fitur atau kelompok kecil)
 
 ## Usulan plan (urut prioritas)
 
-Status 30 Des 2026: usulan 3, 4, dan 5 sudah dipasang (`src/bot_engine/protections.py`, tes di `tests/test_engine.py`). Usulan 6 sebagian: tes nilai ada, belum di `assert_run_allowed` dan `ftconfig`. Usulan 1 sudah ditulis sebagai prosedur manual di `docs/OPERASI.md`. Usulan 2 (Telegram), 7, dan 8 belum.
+Status 30 Des 2026: usulan 3, 4, dan 5 sudah dipasang (`src/bot_engine/protections.py`, tes di `tests/test_engine.py`). Usulan 6: tes nilai terkunci dan pengecekan di `bot_start` sudah ada; `assert_run_allowed` tidak menerima strategi, dan ftconfig tidak memuat protections. Usulan 1 sudah ditulis sebagai prosedur manual di `docs/OPERASI.md`. Usulan 2 (Telegram), 7, dan 8 belum.
 
 Tidak ada yang mengubah nilai di `config/bot.example.toml` atau validasi `bot_core.config`.
 

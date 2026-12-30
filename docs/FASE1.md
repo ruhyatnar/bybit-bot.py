@@ -192,3 +192,38 @@ systemd-run --user --scope -p MemoryMax=450M -p CPUQuota=50% nice -n 19 timeout 
 - Catatan tanpa bias di bagian "Pemeriksaan" sebelumnya (28 Des 2026) baru mencakup `BreakoutSpot`; hasil
   `EmaCrossSpot` dan pemeriksaan ulang rentang `20250601-20251122` masih menunggu eksekusi saat memori
   memadai.
+
+## Hasil eksekusi lookahead dan recursive (30 Des 2026, setelah deploy 25ef0f9)
+
+Bagian "Hasil pengecekan prasyarat" di atas sudah tidak berlaku: data sudah diunduh dan analisis sudah dijalankan.
+
+Data: BTC/USDT, ETH/USDT, SOL/USDT, XRP/USDT, timeframe 1h dan 4h, rentang `20240101-20251122`. Semua
+rentang berakhir sebelum 23 Nov 2025, jadi data uji akhir tidak dipakai. Konfigurasi dibuat dari
+`build_config` proyek dengan lingkungan kosong, tanpa kunci API. Perintah dijalankan lewat
+`python -m bot_engine.ft` di bawah `systemd-run --user --scope -p MemoryMax=350M`.
+
+| Strategi | Analisis | Rentang dan pair | Hasil |
+| --- | --- | --- | --- |
+| EmaCrossSpot 1h | lookahead | 1 tahun, BTC/USDT | tidak ada bias, 20 sinyal |
+| EmaCrossSpot 1h | lookahead | 2 tahun, 4 pair | tidak ada bias, 20 sinyal |
+| EmaCrossSpot 1h | recursive | 1 tahun, BTC/USDT | tidak ada bias pada indikator; tidak ada varians akibat rumus rekursif |
+| EmaCrossSpot 1h | recursive | 2 tahun, 4 pair | gagal: "No data found" (belum diselidiki) |
+| BreakoutSpot 4h | lookahead | 1 tahun, BTC/USDT | dibatalkan: 1 trade, minimal 10 |
+| BreakoutSpot 4h | lookahead | 2 tahun, 4 pair | dibatalkan: 1 trade, minimal 10 |
+| BreakoutSpot 4h | recursive | 1 tahun, BTC/USDT | tidak ada bias pada indikator |
+| BreakoutSpot 4h | backtest biasa | 2 tahun, 4 pair | 0 trade |
+
+Pembacaan hasil:
+
+- EmaCrossSpot: lookahead tidak mendeteksi bias, tetapi hasil ini lemah. Jumlah sinyal tetap 20 walaupun
+  whitelist dan rentang berubah, jadi analisis tampaknya tidak memakai seluruh data. Backtest biasa dengan
+  konfigurasi yang sama menghasilkan 118 trade (total -9,87%, win 16,9%). Lookahead perlu diperiksa ulang
+  sebelum hasilnya dianggap bukti.
+- BreakoutSpot: tidak bisa diuji dengan lookahead karena hampir tidak menghasilkan trade (0 trade di backtest
+  dua tahun untuk empat pair). Perkiraan sekitar 7 trade per tahun di bagian atas dokumen ini belum cocok
+  dengan hasil ini.
+- Recursive untuk rentang dua tahun gagal, sehingga hasil recursive yang valid hanya untuk satu tahun dan
+  BTC/USDT.
+
+Langkah berikutnya, belum dilakukan: memeriksa mengapa lookahead hanya menghitung 20 sinyal, mengapa
+BreakoutSpot tidak menghasilkan trade, dan penyebab "No data found" pada recursive dua tahun.
