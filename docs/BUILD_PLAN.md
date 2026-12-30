@@ -23,6 +23,8 @@ ide sendiri. Laporan lengkap: `docs/FASE1.md`.
 
 - [x] `uv run bot download` lalu `uv run bot backtest`; simpan hasil contoh sebagai pembanding. Hasil 5 Jan 2025
       sampai 28 Des 2026: -10,01%, drawdown 10,30%, 40 trade, menang 15%. Kill switch aktif 2 Jun 2025.
+      **Digantikan 30 Des 2026:** backtest tidak lagi berhenti di kill switch (hanya dicatat). `EmaCrossSpot` 1 Jun sampai
+      22 Nov 2025, 4 pair: 122 trade, -11,75%, drawdown 18,99%, menang 15,6% (`docs/FASE1.md`, bagian "Perbaikan backtest").
 - [x] Strategi sendiri: rumus sinyal di `bot_core/signals.py`, dipakai strategi Freqtrade dan backtest sederhana.
       (`BreakoutSpot`, penembusan 100/50 lilin 4 jam. Aturan ini **gugur di uji akhir** (`docs/RISET.md`):
       dipasang untuk melengkapi jalur Fase 1, bukan strategi yang layak dipakai.)
@@ -30,7 +32,7 @@ ide sendiri. Laporan lengkap: `docs/FASE1.md`.
 - [x] Alat cek kebocoran data Freqtrade bersih (jalankan `bot backtest` dulu, supaya file konfigurasinya ada):
       `uv run freqtrade lookahead-analysis --config data/freqtrade.dryrun.json --strategy EmaCrossSpot` dan perintah
       yang sama dengan `recursive-analysis`. Tambahkan `--timerange`; lookahead butuh minimal 10 trade di
-      rentang itu. (Diperiksa ulang 30 Des 2026: `EmaCrossSpot` terdeteksi bias pada jalur kill switch di exit; `BreakoutSpot` tidak terdeteksi tetapi hanya 10 trade; lihat `docs/FASE1.md`. `LgbmSpot` baru pada data tiruan.)
+      rentang itu. (Diperiksa ulang 30 Des 2026 dan **diperbaiki malam harinya**: `EmaCrossSpot` tanpa bias, 122 sinyal, setelah kill switch rugi-total tidak lagi diberlakukan di backtest. Sebelum perbaikan: `EmaCrossSpot` terdeteksi bias pada jalur kill switch di exit; `BreakoutSpot` tidak terdeteksi tetapi hanya 10 trade; lihat `docs/FASE1.md`. `LgbmSpot` baru pada data tiruan.)
 - [x] Bandingkan dengan beli lalu simpan, dan dengan `sell_tax_rate` 1% serta 0,21%: `uv run bot compare`
       (CSV dari `research/fetch_klines.py`).
 - Syarat lulus: semua tes hijau; backtest 2 tahun menghasilkan laporan (hasil, drawdown, jumlah trade,

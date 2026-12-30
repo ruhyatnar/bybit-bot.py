@@ -270,3 +270,39 @@ Bias muncul hanya bila jalur kill switch di exit aktif (`custom_exit` mengembali
 - File data di `user_data/data/bybit/` memuat lilin setelah batas data uji (23 Nov 2025). Analisis aman hanya selama `--timerange` berakhir di 20251122.
 
 Belum dilakukan: ukuran kuantitatif ketergantungan kill switch pada tanggal mulai (jendela awal yang digeser), dan keputusan apakah backtest boleh mengabaikan kill switch.
+
+## Perbaikan backtest tanpa kill switch rugi-total (30 Des 2026, malam)
+
+Keputusan pemilik: backtest diperbaiki supaya hasilnya tidak bergantung pada tanggal mulai run.
+
+- **Perubahan** (commit `e450f6b`): `TradingGuard(enforce_total_loss=...)`. Pada run non-trading (backtest, lookahead,
+  recursive) batas rugi total hanya dicatat sekali oleh logger `bot.guard` (WARNING, atribut `would_kill_at`); entry tidak
+  diblokir dan posisi tidak ditutup `kill_switch`. Di demo, dryrun, dan live tetap diberlakukan: kombinasi dengan
+  `state_file` atau `kill_file` ditolak dengan `ConfigError`. Batas rugi harian, batas posisi, data basi, dan ekuitas
+  NaN/inf tidak berubah. Tesnya `tests/test_backtest_kill.py`: hasil backtest sama persis antara batas rugi total 0,05%
+  dan 50%, pembanding tanpa perbaikan memang berbeda, dan jalur demo tetap memberlakukan.
+- **Lookahead `EmaCrossSpot` diulang** (`--timerange 20250601-20251122`, BTC, ETH, SOL, XRP, 1h,
+  `--targeted-trade-amount 200`): **tidak ada bias**, 122 sinyal diperiksa, 0 entry dan 0 exit bias. Sebelumnya 3 sinyal
+  exit bias pada 118 trade. Ini menutup temuan "bias dari jalur kill switch".
+- **Angka backtest Fase 1 yang baru** (rentang dan pair yang sama): 122 trade, total **-11,75%**, drawdown **18,99%**,
+  menang 19 dari 122 (15,6%). Exit: 86 `exit_signal` (+6,18%), 36 `stop_loss` (-17,93%), tidak ada `kill_switch`. Batas rugi
+  total terlewati pada 9 Nov 2025 18:00 UTC (dicatat, tidak diberlakukan). Angka lama (118 trade, -9,87%, menang 16,9%)
+  terpotong kill switch dan **digantikan**. Keduanya tetap negatif setelah biaya dan pajak; ini bukan strategi yang layak.
+- **Belum dilakukan:** `BreakoutSpot` belum diulang (hanya 10 trade, sampelnya tetap di batas minimum). Jendela awal yang
+  digeser dibuktikan oleh tes unit (hasil identik untuk batas berbeda), bukan oleh run Freqtrade terpisah.
+- **Belum diperbaiki, butuh keputusan pemilik:** backtest sederhana `bot_core.backtest.simulate` juga memakai kill switch
+  rugi-total (`RiskGuard(risk, start_equity)` dan `guard.killed` memaksa jual). Fungsi ini dipakai `bot compare`,
+  `research/compare_rules.py`, dan `research/forward_test.py` (penilaian uji maju terdaftar). Mengubahnya mengubah cara
+  uji maju dihitung dan angka tabel di `docs/RISET.md`, jadi tidak disentuh.
+
+### Keputusan data `user_data/data/bybit/`
+
+Dibiarkan di tempat. Analisis memakai `--timerange` yang berakhir 20251122 (data uji akhir mulai 23 Nov 2025 00:00 UTC).
+Alasannya: data setelah batas itu sudah terpakai untuk uji akhir (`docs/RISET.md`), jadi memindahkannya tidak menambah
+bukti, tetapi bisa merusak alur `bot download` dan `bot backtest`. Pemeriksaan jalur kode (baca saja):
+
+- `bot_agent` memotong menurut tanggal (`HOLDOUT_START`, `split_by_date`): aman.
+- `train_example.py --shadow` memotong menurut tanggal yang sama: aman. Mode lain di berkas itu, `bot compare`,
+  `compare_rules.py`, dan `forward_test.py` memotong 20% lilin terakhir (`split_holdout`), bukan menurut tanggal.
+- `bot backtest` dan `bot download` memakai 730 hari terakhir sampai sekarang (`cli.py:76`, `_timerange`), jadi menyentuh
+  lilin setelah 22 Nov 2025 bila ada di disk. Untuk analisis, selalu beri `--timerange` eksplisit.

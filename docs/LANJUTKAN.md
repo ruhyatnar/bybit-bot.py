@@ -1,40 +1,40 @@
 # Lanjutkan di sesi berikutnya
 
-Diperbarui 30 Des 2026 sore. Commit kode bot yang berjalan: `269ac6a`. Commit dokumen terakhir: lihat `git log -1`.
+Diperbarui 30 Des 2026 malam. Commit kode bot yang berjalan: `e450f6b`. Commit dokumen terakhir: lihat `git log -1`.
 Baca dokumen ini dulu, lalu `docs/BUILD_PLAN.md` (checklist) dan `docs/FASE1.md` (koreksi lookahead).
 
 ## Keadaan sekarang
 
-- Repo bersih. Semua perubahan sudah di `origin/main`.
+- Commit `e450f6b` belum di-push ke `origin/main` (menunggu perintah pemilik).
 - `bybit-bot` (demo), `bybit-bot-web` (port 8080, hanya 127.0.0.1), dan `bybit-bot-watch` aktif.
 - Dashboard dibuka dari laptop lewat terowongan: `ssh -N -L 8080:127.0.0.1:8080 tencent-vps`, lalu buka http://localhost:8080.
-- **Kill switch AKTIF** (dinyalakan manual 30 Des 2026 pukul 16:24 WIB). Bot tidak membuka entry baru.
-- Tidak ada posisi terbuka. Tiga posisi (PUMP, STRK, SOL) ditutup kill switch saat tes.
-- Laba/rugi demo kumulatif: -12,85 USDT setelah biaya dan pajak penjualan.
-- Hitungan 4 minggu demo dimulai ulang 30 Des 2026 pukul 08:55 WIB. Paling cepat 27 Jan 2027, dengan syarat tidak ada reset.
+- **Kill switch MATI.** Pemilik memerintahkan trading demo dilanjutkan; `bot resume --yes` dijalankan 30 Des 2026 sekitar 18:57 WIB, lalu bot direstart dengan kode `e450f6b` pukul 19:21 WIB. Batas rugi total dihitung ulang dari laba/rugi saat itu (-12,85 USDT).
+- **Entry baru terkunci protection `MaxDrawdown`** (drawdown 9,06% melewati 5% dalam 72 lilin) sampai sekitar 31 Des 2026 10:00 WIB. Protections terkunci tes dan `assert_protections_pinned`; jangan diubah tanpa keputusan pemilik.
+- Tidak ada posisi terbuka. Laba/rugi demo kumulatif: -12,85 USDT setelah biaya dan pajak penjualan.
+- Hitungan 4 minggu demo **dilupakan** atas keputusan pemilik (30 Des 2026); pengembangan jalan terus dan restart diperbolehkan.
 - Registrasi uji maju tidak boleh diubah. SHA-256 `research/prereg/fase3-uji-maju.json`:
   `bb0516afa0414dbb9fee022f9cccf82bfa7aae9a4f5b40dad86e276594ef1ec3`.
 
-## Keputusan yang menunggu pemilik
+## Keputusan pemilik (30 Des 2026) dan tindak lanjutnya
 
-1. Lanjut trading demo: `.venv/bin/bot resume` (interaktif, ketik YA). Kode menandainya khusus pemilik. Jangan pakai `--yes` tanpa perintah pemilik.
-2. Apakah hitungan 4 minggu demo tetap berjalan selama kill switch aktif?
-3. Backtest mengabaikan kill switch (mengubah angka Fase 1), atau dibiarkan dengan catatan?
-4. Skor LightGBM bayangan (Fase 3): dikerjakan atau dicoret? Model dilatih dari data yang sudah terpakai.
-5. Fokus jarang trading (Fase 3): tarif pajak 1% atau 0,21% perlu konfirmasi konsultan pajak.
-6. Berkas data `user_data/data/bybit/` memuat lilin setelah 23 Nov 2025. Dibiarkan dengan `--timerange` yang ketat, atau dipindah dari folder analisis?
+1. Trading demo dilanjutkan: selesai (lihat atas). `bot resume` tetap khusus pemilik; pakai `--yes` hanya atas perintah pemilik.
+2. Hitungan 4 minggu demo dilupakan.
+3. Backtest tanpa kill switch rugi-total: selesai untuk backtest Freqtrade (`docs/FASE1.md`, "Perbaikan backtest"). **Belum untuk `bot_core.backtest.simulate`** (dipakai `bot compare`, `compare_rules.py`, dan `forward_test.py` yang menilai uji maju terdaftar). Mengubahnya mengubah cara uji maju dihitung, jadi perlu keputusan pemilik.
+4. Skor LightGBM bayangan: model `models/lgbm.txt` (BTCUSDT 1h, `shadow_only`) sudah dilatih dan dimuat bot. Model dilatih dari data yang sudah terpakai, jadi hanya log ke depan yang sah. Skor hanya terisi untuk BTC/USDT 1h, dan baru muncul saat ada upaya entry. Laporan bayangan offline belum ditulis.
+5. Pajak: perencanaan 1%, 0,21% hanya sensitivitas, tanpa menunggu konsultan (`docs/RISET.md`, "Biaya bolak-balik dan pajak"). Impas 1,213% (pajak 1%) dan 0,411% (0,21%).
+6. Data `user_data/data/bybit/`: dibiarkan, `--timerange` analisis berakhir 20251122 (rekomendasi rig, pemilik mengikuti). `bot backtest` dan `bot download` masih memakai 730 hari terakhir sampai sekarang; beri `--timerange` eksplisit untuk analisis.
 
 ## Status checklist
 
 - **Fase 1**: selesai dengan catatan. Syarat "backtest 2 tahun" di `BUILD_PLAN.md` perlu dicek ulang, karena data Bybit di sini hanya 1 Jun sampai 22 Nov 2025 (sekitar 5,7 bulan).
 - **Fase 2**: kill test saat bot berjalan sudah lulus (`docs/DEMO_LOG.md`, 30 Des 2026). Belum ada: uji `bot kill` saat bot mati; hitungan 4 minggu demo; Telegram dan peringatan "posisi terbuka, bot mati" (ditunda pemilik). WebSocket dicoret.
-- **Fase 3**: protections terkunci (`assert_protections_pinned` di `bot_start`, tes di `tests/test_engine.py`). Belum: skor LightGBM bayangan, tinjauan bot-agent (digantikan arah baru), dan butir "fokus jarang trading" menunggu pajak. Checklist Fase 3 di `BUILD_PLAN.md` belum dirapikan.
+- **Fase 3**: protections terkunci (`assert_protections_pinned` di `bot_start`, tes di `tests/test_engine.py`). "Fokus jarang trading" dicentang dan checklist dirapikan. Skor LightGBM bayangan: model ada, menunggu data jurnal (butir belum dicentang sampai ada log `shadow_p_up`). Tinjauan bot-agent digantikan arah baru.
 - **Fase 4, Telegram, dan RAM VPS**: di luar cakupan sesi ini atas keputusan pemilik.
 
 ## Temuan teknis yang perlu diingat
 
 - **Guard dan timeframe**: `TradingGuard.stake` memakai timeframe strategi (commit `269ac6a`). Sebelumnya memakai `bot.toml`, sehingga BreakoutSpot 4 jam ditolak sebagai "data basi". Setelah perbaikan, BreakoutSpot menghasilkan 10 trade di backtest.
-- **Lookahead EmaCrossSpot**: terdeteksi bias pada 3 sinyal exit dari 118 trade. Sinyal EMA kausal (655 titik potong × 4 pair, tanpa selisih). Bias berasal dari jalur kill switch di exit saat backtest. Varian `EmaKillSpot` menghasilkan 11 sinyal bias dari 147 trade. Kill switch backtest bergantung pada tanggal mulai run.
+- **Lookahead EmaCrossSpot**: sebelum perbaikan terdeteksi bias pada 3 sinyal exit dari 118 trade (jalur kill switch di exit, bergantung tanggal mulai run). **Setelah perbaikan 30 Des 2026 malam: tanpa bias, 122 sinyal.** Angka backtest baru: 122 trade, -11,75%, drawdown 18,99%, menang 15,6%.
 - **BreakoutSpot**: tidak terdeteksi bias, tetapi hanya 10 trade. Sampel itu tepat di batas minimum lookahead, jadi hasilnya lemah.
 - **Recursive**: tidak ada varians dan tidak ada bias pada indikator untuk EmaCrossSpot maupun BreakoutSpot (rentang 1 Jun sampai 22 Nov 2025).
 - **Data Bybit** hanya mulai 1 Jun 2025. Unduhan untuk 2024 menghasilkan 0 lilin.
@@ -43,12 +43,11 @@ Baca dokumen ini dulu, lalu `docs/BUILD_PLAN.md` (checklist) dan `docs/FASE1.md`
 
 ## Langkah berikutnya (urut)
 
-1. Tunggu keputusan pemilik (poin 1 sampai 6 di atas).
-2. Jika pemilik minta lanjut: `.venv/bin/bot resume`, lalu pantau log dan `bot status`.
-3. Uji `bot kill` saat bot mati. Perlu posisi terbuka dulu, jadi entry baru harus terjadi lebih dulu. Hentikan bot (`systemctl --user stop bybit-bot`), jalankan `.venv/bin/bot kill`, nyalakan bot, lalu cek bahwa trade tertutup dengan `exit_reason = kill_switch`. Stop spot tidak dijaga selama bot mati. Lakukan dengan persetujuan pemilik.
-4. Ukur ketergantungan kill switch pada tanggal mulai: bandingkan `EmaKillSpot` dengan jendela awal yang digeser.
-5. Rapikan checklist Fase 3 di `BUILD_PLAN.md`.
-6. Sebelum commit kode, jalankan gerbang penuh (lihat bagian di bawah).
+1. Keputusan pemilik: apakah `simulate` (backtest sederhana, uji maju terdaftar) juga tanpa kill switch rugi-total (poin 3 di atas).
+2. Setelah entry pertama pada BTC/USDT 1h (setelah kunci `MaxDrawdown` lepas), cek `shadow_p_up` di `data/signals.demo.jsonl` terisi. Tulis `research/shadow_report.py` (baca saja) untuk membandingkan skor dengan hasil nyata begitu data cukup.
+3. Uji `bot kill` saat bot mati. Perlu posisi terbuka dulu, jadi entry baru harus terjadi lebih dulu. Hentikan bot (`systemctl --user stop bybit-bot`), jalankan `.venv/bin/bot kill`, nyalakan bot, lalu cek bahwa trade tertutup dengan `exit_reason = kill_switch`, lalu `bot resume --yes` atas perintah pemilik. Stop spot tidak dijaga selama bot mati. Lakukan dengan persetujuan pemilik.
+4. Ulangi lookahead untuk `BreakoutSpot` (4h) setelah perbaikan backtest.
+5. Sebelum commit kode, jalankan gerbang penuh (lihat bagian di bawah). Hasil terakhir: 390 tes lulus.
 
 ## Cara cek keadaan (sesi baru)
 
@@ -67,7 +66,7 @@ sha256sum research/prereg/fase3-uji-maju.json
 flock /tmp/rig-gate.lock sh -c '.venv/bin/ruff format --check . && .venv/bin/ruff check . && .venv/bin/mypy && .venv/bin/pytest -q'
 ```
 
-Hasil terakhir untuk kode: 358 tes lulus, ruff dan mypy (28 berkas) bersih.
+Hasil terakhir untuk kode: 390 tes lulus, ruff dan mypy (28 berkas) bersih. Jalankan dengan batas memori: `systemd-run --user --scope -p MemoryMax=500M` di depan perintah pytest.
 
 Perintah berat (analisis, backtest, unduhan) jalankan satu per satu, dengan pembatas memori:
 
@@ -124,6 +123,6 @@ Log analisis di `/tmp/rig-fase1/` tidak ikut git. Angka yang penting sudah tertu
 
 ## Catatan proses
 
-- Orkestrator punya batas 20 panggilan model per worker. Tugas besar dipecah kecil, atau dikerjakan langsung.
+- Orkestrator punya batas 20 panggilan model per worker dan 8 untuk Judge. `~/.rig/settings.toml` sudah diubah ke 40/12 (30 Des 2026) tetapi belum berlaku di sesi itu; mungkin butuh rig dimulai ulang. Tugas besar dipecah kecil, atau dikerjakan langsung. Worker yang kehabisan panggilan tetap meninggalkan pekerjaan sebagian di pohon kode, jadi periksa `git status` dan jalankan gerbang sebelum percaya laporannya.
 - Jangan baca `.env`. Kunci tidak boleh dicetak.
 - Telegram dan RAM VPS di luar cakupan sampai pemilik memutuskan.

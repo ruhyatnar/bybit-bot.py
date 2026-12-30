@@ -222,3 +222,10 @@ Isi bagian "Catatan kejadian" setiap kali kondisi berubah (order, stop, restart,
   kill_switch` dalam sekitar 10 detik (harga tutup PUMP 0,003495; STRK 0,06533; SOL 60,52). Kill switch AKTIF. Bot
   tetap berjalan tanpa entry baru sampai pemilik menjalankan `uv run bot resume`. Keputusan pemilik: apakah hitungan
   4 minggu demo tetap berjalan selama kill switch aktif.
+- 30 Des 2026, sekitar 18:57 WIB: atas perintah pemilik, `bybit-bot` dihentikan, `bot resume --yes` dijalankan
+  (kill switch mati, batas rugi total dihitung ulang dari -12,85 USDT), lalu bot dinyalakan. Pemilik melupakan
+  hitungan 4 minggu demo dan mengizinkan restart selama pengembangan. Log start: protections terbaca,
+  `MaxDrawdown` mengunci entry baru sampai 31 Des 10:00 (drawdown 9,06% dalam 72 lilin).
+- 30 Des 2026, 19:21 WIB (`tencent-vps`): `bybit-bot` direstart untuk commit `e450f6b` (backtest tanpa kill switch
+  rugi-total, model bayangan `models/lgbm.txt`, biaya bolak-balik). `pytest`: 390 lulus. Tiga layanan aktif, kill
+  switch mati, tanpa error di log.
