@@ -48,8 +48,9 @@ bahasa Indonesia; jawab dan tulis komentar kode dalam bahasa Indonesia.
   mengubah tampilannya.
 - `deploy/` — layanan systemd; caranya di `docs/OPERASI.md`. Dashboard lewat Cloudflare: `docs/DEPLOY.md`.
 - `src/bot_agent` — agen Pydantic AI dengan dua alat backtest (EMA cross, breakout), satu jatah percobaan bersama, dan dua penyedia: `claude-agent` bawaan (login Claude Pro lewat `claude auth login`) dan `anthropic` (kunci API).
-- `research/` — `fetch_klines.py`, `train_example.py`, `compare_rules.py`. Baca `docs/RISET.md` sebelum riset baru: data sampai
-  28 Des 2026 sudah terpakai untuk uji akhir.
+- `research/` — `fetch_klines.py`, `train_example.py`, `compare_rules.py`, `forward_test.py`, `shadow_report.py`,
+  `pairs_from_journal.py`, `prereg/` (`fase3-uji-maju.json`, beku), dan `lookahead_diag/`. Baca `docs/RISET.md` sebelum
+  riset baru: data sampai 28 Des 2026 sudah terpakai untuk uji akhir.
 - `tests/fake_bybit.py` — server Bybit tiruan; dipakai Freqtrade + CCXT asli di `test_freqtrade_e2e.py`.
 
 ## Cara kerja mode

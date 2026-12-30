@@ -32,7 +32,26 @@ Catatan sebelum mulai:
   "bot mode demo sepertinya sudah berjalan" karena proses lama belum selesai. Restart berhasil
   setelah proses lama berhenti. Layanan tidak perlu diperbaiki.
 
-## Keadaan terkini (30 Des 2026, 08:10 WIB)
+## Keadaan terkini (30 Des 2026, 22:20 WIB)
+
+Bot demo **aktif** setelah reset database (21:37 WIB), uji `bot kill` saat bot mati (22:00 WIB), dan pemulihan
+`bot resume --yes` (22:01 WIB). Hitungan 4 minggu demo dilupakan atas keputusan pemilik.
+
+| | |
+| --- | --- |
+| Lokasi | VPS `tencent-vps` (`~/bybit-bot.py`), RAM 1,9 GB + swap 4 GB, linger aktif |
+| Mode / strategi | `demo`, `TrendSpot` 1h, `pair_mode = "trending"`, `max_open_positions = 3` |
+| Pair aktif terakhir | 8 pair: `BTC`, `ETH`, `HYPE`, `LIT`, `NEAR`, `PUMP`, `SOL`, `XRP` |
+| Layanan | `bybit-bot`, `bybit-bot-web` (`127.0.0.1:8080`), `bybit-bot-watch` semuanya `active` dan `enabled` |
+| Posisi terbuka | 2: `PUMP/USDT` (beli `0.003502`, jumlah `30185.3`, stop `0.003382`, buka `22:01:58 WIB`), `SOL/USDT` (beli `60.45`, jumlah `2.3774`, stop `59.1`, buka `22:01:58 WIB`) |
+| Trade selesai (sejak reset) | 3 (`kill_switch`): `ETH/USDT` -1,5523; `NEAR/USDT` -0,4921; `STRK/USDT` -0,4778 USDT (total -2,52 USDT setelah pajak) |
+| Laba/rugi | `-6.51 USDT` setelah biaya dan pajak penjualan (termasuk nilai wajar dua posisi terbuka; berubah mengikuti harga). Sebelum reset: `-12.85 USDT` |
+| Batas rugi / kill switch | `kill switch: mati`, `data/KILL` tidak ada, `baseline_pnl` dan `day_start_pnl` `-2.52 USDT` |
+| Model bayangan | `models/lgbm.txt` (`BTCUSDT` 1h, `shadow_only: true`, tidak ikut git) |
+| Jurnal | `signals.demo.jsonl` 13 baris (11 diterima, 0 berskor bayangan), `pairs.demo.jsonl` 26 baris |
+| Cadangan reset | `backups/reset-trades-20261230-213736/` (6 trade, 9 pairlock, plus folder `asli/`) |
+
+## Keadaan sebelumnya (30 Des 2026, 08:10 WIB)
 
 **Bot demo berhenti sejak 29 Des 2026 22:43 WIB dengan 1 posisi terbuka.** Ketiga layanan `inactive` dan
 `disabled`. Hitungan 4 minggu terputus. Alasan (dari pemilik, 30 Des 2026): proses development pindah ke laptop

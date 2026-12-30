@@ -285,9 +285,11 @@ Catatan:
 
 - `EmaCrossSpot`: 147 trade di BTC, ETH, SOL, XRP pada 1 Jun sampai 22 Nov 2025 (174 hari = 0,477 tahun), dari tabel
   varian di `docs/FASE1.md`. Varian itu dipilih karena tanpa kill switch, jadi jumlahnya tidak terpotong; versi asli
-  mencatat 118 trade (kill switch aktif). Dua angka lain di dokumen (108 trade dalam 2 tahun, 42 trade dalam 2 tahun)
+  mencatat 118 trade saat kill switch aktif, lalu 122 trade setelah kill switch rugi-total dilepas di backtest (`e450f6b`). Dua angka lain di dokumen (108 trade dalam 2 tahun, 42 trade dalam 2 tahun)
   terpotong kill switch, sehingga tidak dipakai untuk laju tahunan.
-- `BreakoutSpot` di 4 pair pada rentang yang sama: 10 trade, sekitar 5,2 per pair per tahun; searah dengan baris 3.
+- `BreakoutSpot` di 4 pair pada rentang yang sama: semula 10 trade (terpotong kill switch, sekitar 5,2 per pair per tahun),
+  lalu **46 trade** setelah perbaikan backtest tanpa kill switch rugi-total (sekitar 24,1 per pair per tahun pada 5,7 bulan;
+  rentang dan jumlah pair berbeda dari baris 3).
 - `TrendSpot`: tidak ada backtest dengan jumlah trade di dokumen mana pun. Catatan demo hanya memuat beberapa trade di
   hari-hari awal dengan pair berganti-ganti, itu bukan laju tahunan. Isi setelah ada data demo atau uji maju.
 - Beban biaya aturan 1 jam sekitar 7 kali lebih berat per pair (92,5% lawan 13,4% untuk EMA 20/100 4 jam) dan sekitar

@@ -2,8 +2,9 @@
 
 Bot spot untuk Bybit global di atas Freqtrade, dengan pengaman risiko sendiri, dashboard web, dan lab
 riset machine learning + AI agent. Mode bawaan **demo**; live ditolak kecuali Anda sendiri menyalakannya.
-Ini bukan nasihat keuangan, dan tidak ada strategi yang dijamin untung. Status 28 Des 2026: bot berjalan di demo,
-dan belum ada strategi yang terbukti layak untuk uang sungguhan (`docs/RISET.md`).
+Ini bukan nasihat keuangan, dan tidak ada strategi yang dijamin untung. Status 30 Des 2026: bot berjalan di demo
+(`tencent-vps`), dan belum ada strategi yang terbukti layak untuk uang sungguhan (`docs/RISET.md`).
+Untuk melanjutkan pekerjaan di komputer lain, lihat `docs/LANJUTKAN.md`.
 
 ## Mulai dalam 5 langkah
 
@@ -37,6 +38,8 @@ komputer sendiri dengan harga nyata, tanpa akun dan tanpa kunci.
 | `uv run python research/fetch_klines.py` | Unduh lilin ke CSV untuk riset |
 | `uv run python research/train_example.py --csv data/BTCUSDT_1h.csv` | Latih model; maksimal 50 percobaan per studi |
 | `uv run python research/compare_rules.py` | Uji 12 aturan tren di lilin 4 jam dan harian |
+| `uv run python research/forward_test.py --prereg research/prereg/fase3-uji-maju.json --csv data/BTCUSDT_4h.csv data/BTCUSDT_1d.csv` | Evaluasi uji maju Fase 3 (baca saja sebelum 1 Apr 2027) |
+| `uv run python research/shadow_report.py --mode demo` | Laporan baca saja skor bayangan LightGBM terhadap trade tertutup |
 | `uv run bot-agent data/BTCUSDT_1h.csv` | Agen riset (default: login Claude Pro lewat `claude-agent`; API berbayar hanya lewat `--provider anthropic`) |
 
 Catatan: pemakaian langganan Claude Pro pada `bot-agent` hanya untuk pemakaian pribadi dan manual; jangan dijadwalkan sebagai layanan 24 jam atau dibagikan ke orang lain.
@@ -46,7 +49,7 @@ Catatan: pemakaian langganan Claude Pro pada `bot-agent` hanya untuk pemakaian p
 | Path | Isi |
 | --- | --- |
 | `CLAUDE.md` | Aturan proyek yang dibaca Claude Code otomatis |
-| `docs/` | Arsitektur, desain dashboard, rencana fase, catatan riset, operasi, deploy, prompt, dependensi |
+| `docs/` | Arsitektur, serah-terima (`LANJUTKAN.md`), desain dashboard, rencana fase, catatan riset, operasi, deploy, prompt, dependensi |
 | `src/bot_core` | Konfigurasi, RiskGuard, biaya dan pajak, sinyal contoh, backtest sederhana |
 | `src/bot_engine` | Perintah `bot` dan penghubung ke Freqtrade (termasuk lilin berjalan live tiap 5 detik) |
 | `src/bot_web` | Dashboard FastAPI 5 halaman (Ringkasan, Trade, Pasar, Sinyal, Sistem): tema gelap/terang, SSE, grafik lilin live, kill switch |

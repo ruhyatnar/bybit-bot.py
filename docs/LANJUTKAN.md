@@ -1,16 +1,21 @@
 # Lanjutkan di sesi berikutnya
 
-Diperbarui 30 Des 2026 malam. Commit kode bot yang berjalan: `e450f6b` (sesudahnya hanya backtest offline dan tes). Commit dokumen terakhir: lihat `git log -1`.
+Diperbarui 30 Des 2026, 22:20 WIB. Commit kode bot yang berjalan: `e450f6b` (sesudahnya hanya backtest offline, laporan bayangan, tes, dan dokumen; commit sebelum serah-terima ini: `9fb303a`). Commit terakhir: lihat `git log -1`.
 Baca dokumen ini dulu, lalu `docs/BUILD_PLAN.md` (checklist) dan `docs/FASE1.md` (koreksi lookahead).
 
 ## Keadaan sekarang
 
-- Semua commit sudah di-push ke `origin/main` (izin penuh pemilik, 30 Des 2026 malam).
-- `bybit-bot` (demo), `bybit-bot-web` (port 8080, hanya 127.0.0.1), dan `bybit-bot-watch` aktif.
+- Semua commit sudah di-push ke `origin/main` (izin penuh pemilik, 30 Des 2026 malam). Catatan: di riwayat ada dua commit berjudul `simulate tanpa kill switch rugi-total...` (`71609c1` dan `6adeb79`); `6adeb79` hanya mengubah satu baris di dokumen ini dan frasanya sudah dirapikan di `8fafd9a`.
+- `bybit-bot` (demo), `bybit-bot-web` (port 8080, hanya 127.0.0.1), dan `bybit-bot-watch` aktif dan `enabled` di `tencent-vps` (`~/bybit-bot.py`).
 - Dashboard dibuka dari laptop lewat terowongan: `ssh -N -L 8080:127.0.0.1:8080 tencent-vps`, lalu buka http://localhost:8080.
-- **Kill switch MATI.** Pemilik memerintahkan trading demo dilanjutkan; `bot resume --yes` dijalankan 30 Des 2026 sekitar 18:57 WIB, lalu bot direstart dengan kode `e450f6b` pukul 19:21 WIB. Batas rugi total dihitung ulang dari laba/rugi saat itu (-12,85 USDT), lalu dari 0 setelah reset database.
+- **Kill switch MATI.** `data/KILL` tidak ada. `bot resume --yes` pertama dijalankan 30 Des 2026 sekitar 18:57 WIB (baseline -12,85 USDT), lalu bot direstart dengan kode `e450f6b` pukul 19:21 WIB. Setelah reset database (21:37 WIB), baseline sempat 0. Setelah uji `bot kill` saat bot mati (22:00 WIB) dan `bot resume --yes` (22:01 WIB), batas rugi total (`baseline_pnl`) dan `day_start_pnl` dihitung ulang dari **-2,52 USDT** (`state.demo.json`).
 - **Database trade demo di-reset** atas perintah pemilik (30 Des 2026 21:37 WIB). `data/trades.demo.sqlite` dipindah ke `backups/reset-trades-20261230-213736/` (salinan terbaca utuh: 6 trade, 9 pairlock, plus berkas asli di `asli/`), lalu `pnl`, `baseline_pnl`, dan `day_start_pnl` di `state.demo.json` jadi 0. Kunci `MaxDrawdown` ikut lepas karena tersimpan di database itu; nilai protections sendiri tidak berubah dan tetap terkunci tes dan `assert_protections_pinned`. Jurnal sinyal dan pair tidak disentuh. `data/riset.sqlite` tidak di-reset (penjaga 50 percobaan dan uji akhir sekali).
-- Tidak ada posisi terbuka. Laba/rugi demo kumulatif sejak reset: 0 USDT. Sebelum reset: -12,85 USDT.
+- **Uji `bot kill` saat bot mati lulus di demo sungguhan** (30 Des 2026 22:00 WIB; `docs/DEMO_LOG.md`): tiga posisi (STRK, NEAR, ETH) ditutup market `kill_switch` sekitar 12 detik setelah start (total -2,52 USDT setelah pajak).
+- **Keadaan demo pukul 22:20 WIB** (berubah mengikuti harga): strategi `TrendSpot` 1h, `pair_mode = "trending"` (8 pair aktif terakhir: `BTC`, `ETH`, `HYPE`, `LIT`, `NEAR`, `PUMP`, `SOL`, `XRP`). `max_open_positions = 3`.
+  - **2 posisi terbuka**: `PUMP/USDT` (beli `0.003502`, jumlah `30185.3`, stop `0.003382`, dibuka 22:01:58 WIB) dan `SOL/USDT` (beli `60.45`, jumlah `2.3774`, stop `59.1`, dibuka 22:01:58 WIB).
+  - **3 trade tertutup** (sejak reset): `ETH/USDT` (-1,5523), `NEAR/USDT` (-0,4921), `STRK/USDT` (-0,4778), semuanya `kill_switch`.
+  - **Laba/rugi demo kumulatif sejak reset**: `-6,51 USDT` setelah biaya dan pajak penjualan (sudah memuat nilai wajar dua posisi terbuka). Sebelum reset: `-12,85 USDT`.
+  - **Jurnal**: `data/signals.demo.jsonl` 13 baris (11 entry diterima, 2 ditolak karena kill switch aktif; 0 berskor bayangan, 0 cocok trade tertutup). `data/pairs.demo.jsonl` 26 baris.
 - Hitungan 4 minggu demo **dilupakan** atas keputusan pemilik (30 Des 2026); pengembangan jalan terus dan restart diperbolehkan.
 - Registrasi uji maju tidak boleh diubah. SHA-256 `research/prereg/fase3-uji-maju.json`:
   `bb0516afa0414dbb9fee022f9cccf82bfa7aae9a4f5b40dad86e276594ef1ec3`.
@@ -27,7 +32,7 @@ Baca dokumen ini dulu, lalu `docs/BUILD_PLAN.md` (checklist) dan `docs/FASE1.md`
 ## Status checklist
 
 - **Fase 1**: selesai dengan catatan. Syarat "backtest 2 tahun" di `BUILD_PLAN.md` perlu dicek ulang, karena data Bybit di sini hanya 1 Jun sampai 22 Nov 2025 (sekitar 5,7 bulan).
-- **Fase 2**: kill test saat bot berjalan sudah lulus (`docs/DEMO_LOG.md`, 30 Des 2026). Belum ada: uji `bot kill` saat bot mati; hitungan 4 minggu demo; Telegram dan peringatan "posisi terbuka, bot mati" (ditunda pemilik). WebSocket dicoret.
+- **Fase 2**: kill test saat bot berjalan **dan saat bot mati** sudah lulus (`docs/DEMO_LOG.md`, 30 Des 2026). Hitungan 4 minggu demo dilupakan atas keputusan pemilik. Belum ada: Telegram dan peringatan "posisi terbuka, bot mati" (ditunda pemilik). WebSocket dicoret.
 - **Fase 3**: protections terkunci (`assert_protections_pinned` di `bot_start`, tes di `tests/test_engine.py`). "Fokus jarang trading" dicentang dan checklist dirapikan. Skor LightGBM bayangan: model ada, menunggu data jurnal (butir belum dicentang sampai ada log `shadow_p_up`). Tinjauan bot-agent digantikan arah baru.
 - **Fase 4, Telegram, dan RAM VPS**: di luar cakupan sesi ini atas keputusan pemilik.
 
@@ -46,6 +51,58 @@ Baca dokumen ini dulu, lalu `docs/BUILD_PLAN.md` (checklist) dan `docs/FASE1.md`
 1. Setelah entry pertama pada BTC/USDT 1h, cek `shadow_p_up` di `data/signals.demo.jsonl` terisi, lalu jalankan `research/shadow_report.py --mode demo` secara berkala. Kesimpulan baru sah dengan minimal 30 trade tertutup.
 2. ~~Uji `bot kill` saat bot mati di demo sungguhan~~ **selesai 30 Des 2026 22:00 WIB** (lihat `docs/DEMO_LOG.md`). Ulangi hanya setelah perubahan di jalur kill switch atau start bot.
 3. Sebelum commit kode, jalankan gerbang penuh (lihat bagian di bawah). Hasil terakhir: 402 tes lulus.
+
+## Melanjutkan di komputer lain
+
+VPS `tencent-vps` adalah host demo utama yang tetap berjalan. Komputer lain dipakai untuk development, tes offline, dan memantau VPS lewat SSH.
+
+1. **Ambil kode terbaru** (remote: `https://github.com/ruhyatnar/bybit-bot.py.git`):
+
+   ```bash
+   git clone https://github.com/ruhyatnar/bybit-bot.py.git   # atau: git pull origin main
+   cd bybit-bot.py
+   git status && git log --oneline -5
+   ```
+
+2. **Siapkan lingkungan lokal** (Python 3.13; 3.12 sampai 3.14 boleh; panduan penuh di `docs/DEPENDENCIES.md`):
+
+   ```bash
+   uv sync
+   cp config/bot.example.toml config/bot.toml
+   cp .env.example .env
+   ```
+
+   **Jangan** menjalankan `bybit-bot` kedua dengan kunci demo yang sama di komputer lain: saldo dan uji order dipakai bersama dengan VPS. Untuk pengembangan/tes offline, biarkan `.env` tanpa kunci Bybit (atau tidak perlu diisi).
+
+3. **Berkas yang tidak ikut git** (periksa `.gitignore`):
+
+   | Path | Isi | Penanganan di komputer lain |
+   | --- | --- | --- |
+   | `.env` | Kunci API, kata sandi web, Telegram | Jangan di-commit atau disalin lewat chat; isi hanya bila memang perlu |
+   | `config/bot.toml` | Pengaturan lokal (mode, strategi, pair mode) | Salin dari `config/bot.example.toml` |
+   | `data/` | `trades.demo.sqlite`, `state.demo.json`, jurnal, `riset.sqlite`, CSV riset | Sumber kebenaran demo ada di VPS; baca lewat SSH atau cadangan `backups/` |
+   | `models/` | `lgbm.txt`, `lgbm.json` (model bayangan BTCUSDT 1h) | Hanya ada di VPS; unduh CSV dengan `uv run python research/fetch_klines.py` (data sebelum 23 Nov 2025) lalu latih dengan `uv run python research/train_example.py --csv data/BTCUSDT_1h.csv --shadow`, atau salin dari VPS lewat `scp`/`rsync` |
+   | `user_data/data/` | Lilin historis Freqtrade | Unduh ulang bila perlu analisis; selalu beri `--timerange 20250601-20251122` |
+   | `backups/` | Zip harian + `reset-trades-20261230-213736/` | Hanya ada di VPS; salin berkala ke luar VPS dengan `rsync` (`docs/OPERASI.md`) |
+
+4. **Verifikasi awal di komputer lain**:
+
+   ```bash
+   sha256sum research/prereg/fase3-uji-maju.json   # harus bb0516afa0414dbb9fee022f9cccf82bfa7aae9a4f5b40dad86e276594ef1ec3
+   uv run ruff format --check . && uv run ruff check . && uv run mypy && uv run pytest -q
+   ```
+
+   Hasil terakhir di VPS: 402 tes lulus, ruff dan mypy (28 berkas) bersih.
+
+5. **Alur kerja dua mesin**:
+   - Edit di komputer lain -> jalankan gerbang penuh -> `git commit` -> `git push origin main`.
+   - Di VPS: `git pull origin main`. Restart `bybit-bot` hanya jika kode runtime, strategi, atau konfigurasi berubah (restart `bybit-bot-web` jika `src/bot_web` berubah). Sebelum restart, cek posisi terbuka lewat `bot status` atau dashboard.
+   - Memantau VPS dari komputer lain: `ssh -N -L 8080:127.0.0.1:8080 tencent-vps` lalu buka http://localhost:8080, atau `ssh tencent-vps` dan jalankan perintah di bagian "Cara cek keadaan" di bawah.
+
+6. **Yang menunggu waktu / belum dikerjakan** (jangan diubah tanpa keputusan pemilik):
+   - **Skor bayangan**: cek `uv run python research/shadow_report.py --mode demo` di VPS setelah ada entry `BTC/USDT 1h` (minimal 30 trade tertutup untuk kesimpulan).
+   - **Uji maju Fase 3**: `eval_start_utc` 31 Des 2026 00:00 UTC, `earliest_assessment_utc` 1 Apr 2027 00:00 UTC. Jangan ubah `research/prereg/fase3-uji-maju.json`.
+   - **Ditunda / di luar cakupan**: Telegram, peringatan "posisi terbuka, bot mati", upgrade RAM VPS (1,9 GB), tinjauan `bot-agent`, hitung ulang tabel lama `docs/RISET.md`, dan Fase 4 live.
 
 ## Cara cek keadaan (sesi baru)
 
