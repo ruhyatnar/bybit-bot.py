@@ -97,8 +97,9 @@ Langkah, berurutan:
 3. Jika bot tidak bisa menyala dan harga sudah dekat atau di bawah stop: jalankan `uv run bot kill`, lalu nyalakan bot.
    Kill switch membuat bot menutup posisi lewat jalurnya sendiri. Diuji di VPS 30 Des 2026 saat bot berjalan
    (`bot kill`): tiga posisi demo ditutup market dengan `exit_reason = kill_switch` dalam sekitar 10 detik, tanpa
-   error. Uji saat bot mati (`bot kill`, lalu start) **belum dilakukan**. Kill switch tetap aktif sampai pemilik
-   menjalankan `uv run bot resume`.
+   error. Uji saat bot mati (`bot kill`, lalu start) **lulus** di demo 30 Des 2026 22:00 WIB: tiga posisi yang tertinggal
+   ditutup `kill_switch` sekitar 12 detik setelah bot dinyalakan, dan entry baru ditolak "kill switch aktif" selama
+   aktif. Kill switch tetap aktif sampai pemilik menjalankan `uv run bot resume`.
 4. Jika langkah 2 dan 3 tidak bisa dilakukan, jual manual di Bybit (spot), catat waktu dan harga jual, lalu beri tahu
    pemilik. Trade di database tetap terbuka. Freqtrade tidak menutupnya sendiri: ketika penjualan gagal karena saldo
    habis, ia hanya mencari ulang order (`handle_insufficient_funds`, `freqtradebot.py` baris 661 sampai 690, dipanggil

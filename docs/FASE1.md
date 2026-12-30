@@ -302,8 +302,8 @@ Keputusan pemilik: backtest diperbaiki supaya hasilnya tidak bergantung pada tan
   dan tidak dihitung ulang.
 - **Uji `bot kill` saat bot mati** (tes e2e dengan server Bybit tiruan, `test_kill_while_bot_is_down_closes_position_on_next_start`):
   posisi tetap terbuka di bursa dan database saat bot mati dan `bot kill` dijalankan; saat bot dinyalakan lagi, putaran pertama
-  menutupnya dengan `exit_reason = kill_switch` dan tidak ada order lain. Uji di demo sungguhan belum, karena entry baru
-  terkunci `MaxDrawdown` sampai sekitar 31 Des 10:00 dan entry paksa tidak diizinkan.
+  menutupnya dengan `exit_reason = kill_switch` dan tidak ada order lain. Uji di demo sungguhan **lulus** malam itu juga
+  (22:00 WIB, tiga posisi STRK, NEAR, ETH; lihat `docs/DEMO_LOG.md`).
 
 ### Keputusan data `user_data/data/bybit/`
 

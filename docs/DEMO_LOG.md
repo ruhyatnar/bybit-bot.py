@@ -235,3 +235,11 @@ Isi bagian "Catatan kejadian" setiap kali kondisi berubah (order, stop, restart,
   `baseline_pnl`, dan `day_start_pnl` di `state.demo.json` dijadikan 0, lalu bot dinyalakan. Log start: 0 order
   terbuka, tidak ada kunci pair global, heartbeat berjalan. Efek samping yang disetujui pemilik: kunci `MaxDrawdown`
   (tersimpan di database) lepas, laba/rugi kumulatif kembali 0. `data/riset.sqlite` dan jurnal sinyal tidak disentuh.
+- 30 Des 2026, 22:00 WIB (`tencent-vps`): **uji `bot kill` saat bot mati, lulus.** Setelah reset database, `TrendSpot`
+  membuka tiga posisi pukul 22:00 (STRK 416,92 @ 0,07242; NEAR 19,16 @ 2,47; ETH 0,08074 @ 1586,52). Langkah:
+  `systemctl --user stop bybit-bot` (tiga posisi masih terbuka, penanda `stopped` benar), `bot kill` (file `data/KILL`
+  muncul), `systemctl --user start bybit-bot` 22:00:46. Ketiganya ditutup market dengan `exit_reason = kill_switch`
+  pukul 22:00:58 sampai 22:00:59 (sekitar 12 detik setelah start): ETH -1,552, NEAR -0,492, STRK -0,478 USDT setelah
+  pajak. Entry baru PUMP dan SOL ditolak "kill switch aktif" pukul 22:01:00. Pemulihan: stop, `bot resume --yes`,
+  start. Pukul 22:01:58 PUMP dan SOL masuk dari sinyal yang sama; laba/rugi -5,58 USDT berisi nilai wajar dua posisi
+  baru setelah pajak jual. Selama bot mati sekitar 40 detik stop spot tidak dijaga.

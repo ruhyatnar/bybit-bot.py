@@ -39,12 +39,12 @@ Baca dokumen ini dulu, lalu `docs/BUILD_PLAN.md` (checklist) dan `docs/FASE1.md`
 - **Recursive**: tidak ada varians dan tidak ada bias pada indikator untuk EmaCrossSpot maupun BreakoutSpot (rentang 1 Jun sampai 22 Nov 2025).
 - **Data Bybit** hanya mulai 1 Jun 2025. Unduhan untuk 2024 menghasilkan 0 lilin.
 - **Stop di spot** tidak didukung Freqtrade 2026.11 untuk Bybit spot (`freqtrade/exchange/bybit.py:44-48`, hanya futures). Stop berjalan selama bot hidup.
-- **Kill switch saat bot berjalan**: teruji. Posisi ditutup `kill_switch` dalam sekitar 10 detik. Saat bot mati, belum teruji.
+- **Kill switch saat bot berjalan**: teruji. Posisi ditutup `kill_switch` dalam sekitar 10 detik. Saat bot mati: teruji di demo 30 Des 2026 22:00 WIB (tiga posisi ditutup sekitar 12 detik setelah start).
 
 ## Langkah berikutnya (urut)
 
 1. Setelah entry pertama pada BTC/USDT 1h, cek `shadow_p_up` di `data/signals.demo.jsonl` terisi, lalu jalankan `research/shadow_report.py --mode demo` secara berkala. Kesimpulan baru sah dengan minimal 30 trade tertutup.
-2. Uji `bot kill` saat bot mati di demo sungguhan (tes e2e dengan bursa tiruan sudah lulus). Perlu posisi terbuka dulu, jadi entry baru harus terjadi lebih dulu; entry paksa tidak diizinkan. Hentikan bot (`systemctl --user stop bybit-bot`), jalankan `.venv/bin/bot kill`, nyalakan bot, cek trade tertutup dengan `exit_reason = kill_switch`, lalu `bot resume --yes` atas perintah pemilik. Stop spot tidak dijaga selama bot mati.
+2. ~~Uji `bot kill` saat bot mati di demo sungguhan~~ **selesai 30 Des 2026 22:00 WIB** (lihat `docs/DEMO_LOG.md`). Ulangi hanya setelah perubahan di jalur kill switch atau start bot.
 3. Sebelum commit kode, jalankan gerbang penuh (lihat bagian di bawah). Hasil terakhir: 402 tes lulus.
 
 ## Cara cek keadaan (sesi baru)
