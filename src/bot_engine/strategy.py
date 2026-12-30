@@ -7,7 +7,7 @@ callback di sini gagal tertutup.
 import logging
 import math
 import re
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from freqtrade.enums import RunMode
@@ -20,16 +20,27 @@ from bot_core.config import TIMEFRAME_SECONDS, ConfigError
 from bot_core.env import load_project
 from bot_core.features import add_features
 from bot_core.model import SignalModel, model_path
+from bot_core.orphans import find_orphans
 from bot_core.pairs import require_pair
 from bot_core.signal_journal import append, pairs_record, signal_record
 from bot_core.signals import add_signals
-from bot_core.state import chart_path, kill_path, pairs_path, signals_path, state_path, write_json
+from bot_core.state import (
+    chart_path,
+    kill_path,
+    orphans_path,
+    pairs_path,
+    signals_path,
+    state_path,
+    write_json,
+)
 
 from .guard import TradingGuard, assert_run_allowed, pnl_after_tax
 
 logger = logging.getLogger("bot.strategy")
 CHART_CANDLES = 500
 CHART_WRITE_INTERVAL_S = 5.0
+ORPHAN_CHECK_INTERVAL_S = 300.0
+ORPHAN_LOOKBACK = timedelta(hours=24)
 
 
 class GuardedSpotStrategy(IStrategy):
@@ -68,10 +79,15 @@ class GuardedSpotStrategy(IStrategy):
         self._chart_file = chart_path(root, self.bot_cfg.mode)
         self._signal_file = signals_path(root, self.bot_cfg.mode)
         self._pairs_file = pairs_path(root, self.bot_cfg.mode)
+        self._orphans_file = orphans_path(root, self.bot_cfg.mode)
+        self._orphan_checked_at: float | None = None
+        self._orphans_reported: set[str] = set()
         self._journaled: dict[str, tuple[Any, ...]] = {}
         self._pairs_journaled: tuple[str, list[str]] | None = None
         self.tax_in_fee = bool(config.get("dry_run", True))
         self.trading = trading
+        # Demo dan live: order sungguhan ada di bursa dan bisa tertinggal di luar database bot.
+        self.exchange_orders = trading and not config.get("dry_run", True)
         self._shadow_model = self._load_shadow_model() if trading else None
         self.startup_candle_count = self.warmup_candles()
         self._stops: dict[int, float] = {}
@@ -236,6 +252,53 @@ class GuardedSpotStrategy(IStrategy):
         self._tick(current_time)
         if self.trading:
             self._journal_pairs(current_time)
+        if self.exchange_orders:
+            self._check_orphans(current_time)
+
+    def _check_orphans(self, now: datetime) -> None:
+        """Cari order di bursa yang tidak ada di database bot, paling sering tiap 5 menit.
+
+        Hanya mengamati dan memperingatkan: tidak membatalkan atau menjual apa pun, karena order itu
+        bisa milik pemilik. Gagal di sini hanya masuk log dan tidak memengaruhi trading.
+        """
+        ts = now.timestamp()
+        if self._orphan_checked_at is not None and ts - self._orphan_checked_at < (
+            ORPHAN_CHECK_INTERVAL_S
+        ):
+            return
+        self._orphan_checked_at = ts
+        try:
+            exchange = self.dp._exchange
+            if exchange is None:
+                return
+            since = now - ORPHAN_LOOKBACK
+            trades = Trade.get_trades_proxy()
+            known = {str(o.order_id) for t in trades for o in t.orders}
+            pairs = set(self.dp.current_whitelist())
+            pairs.update(
+                t.pair
+                for t in trades
+                if t.is_open or (t.close_date_utc is not None and t.close_date_utc >= since)
+            )
+            orders = [o for pair in sorted(pairs) for o in exchange.fetch_orders(pair, since)]
+            orphans = find_orphans(orders, known)
+            write_json(
+                self._orphans_file,
+                {"checked_at": ts, "lookback_hours": 24, "pairs": len(pairs), "orphans": orphans},
+            )
+            for o in orphans:
+                if o["id"] in self._orphans_reported:
+                    continue
+                self._orphans_reported.add(o["id"])
+                msg = (
+                    f"Order orphan di bursa: {o['pair']} {o['side']} {o['status']} "
+                    f"(terisi {o['filled']:g}, id {o['id']}). Tidak tercatat di bot; "
+                    "periksa manual."
+                )
+                logger.warning(msg)
+                self.dp.send_msg(msg, always_send=True)
+        except Exception:
+            logger.exception("Pemeriksaan order orphan gagal; trading tidak berubah")
 
     def _journal_pairs(self, now: datetime) -> None:
         """Catat whitelist pair aktif saat berubah atau minimal sekali sehari (UTC).

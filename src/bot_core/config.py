@@ -42,6 +42,8 @@ RESEARCH_STRATEGIES = ("BreakoutSpot", "LgbmSpot", "RandomSpot", "TrendSpot")
 """Ditolak di mode live sampai lulus backtest dan 4 minggu demo (docs/BUILD_PLAN.md, Fase 3)."""
 BREAKOUT_TIMEFRAME = "4h"
 TREND_TIMEFRAME = "1h"
+MAX_TEST_POSITIONS = 3
+"""Posisi terbuka maksimal di demo dan dryrun, untuk mempercepat uji alur order. Live tetap 1."""
 TRENDING_STRATEGIES = ("TrendSpot", "EmaCrossSpot")
 """Strategi yang boleh memakai pair_mode "trending". LgbmSpot dilatih untuk satu pasar, BreakoutSpot
 hanya diuji di 4h, dan RandomSpot hanya untuk menguji alur order."""
@@ -191,7 +193,11 @@ def _validate(cfg: BotConfig) -> None:
         (0 < r.risk_per_trade <= 0.02, "risk_per_trade harus di antara 0 dan 0.02"),
         (0 < r.max_daily_loss <= 0.10, "max_daily_loss harus di antara 0 dan 0.10"),
         (0 < r.max_total_drawdown <= 0.5, "max_total_drawdown harus di antara 0 dan 0.5"),
-        (r.max_open_positions == 1, "max_open_positions harus 1 (satu pasar per bot)"),
+        (1 <= r.max_open_positions <= MAX_TEST_POSITIONS, "max_open_positions harus 1 sampai 3"),
+        (
+            r.max_open_positions == 1 or cfg.mode is not Mode.LIVE,
+            "max_open_positions lebih dari 1 hanya untuk demo atau dryrun",
+        ),
         (0 <= r.fee_rate < 0.01, "fee_rate harus di antara 0 dan 0.01"),
         (0 <= r.sell_tax_rate < 0.05, "sell_tax_rate harus di antara 0 dan 0.05"),
         (0 < s.ema_fast < s.ema_slow <= 400, "butuh 0 < ema_fast < ema_slow <= 400"),

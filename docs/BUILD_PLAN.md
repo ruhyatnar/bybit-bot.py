@@ -38,8 +38,16 @@ ide sendiri. Laporan lengkap: `docs/FASE1.md`.
 
 - [ ] `uv run bot run` di mode demo; periksa order pertama di halaman Demo Trading Bybit. (Berjalan di
       `tencent-vps`, host demo utama; order entry demo pertama `PUMP/USDT` terbuka 29 Des 2026 11:06 WIB dan
-      sudah terlihat di halaman Demo Trading Bybit. **Bot dihentikan dan di-disable 29 Des 2026 22:43 WIB dengan
-      `VVV/USDT` terbuka; hitungan 4 minggu terputus.** Lihat `docs/DEMO_LOG.md`.)
+      sudah terlihat di halaman Demo Trading Bybit. Bot sempat dihentikan 29 Des 2026 22:43 WIB dan dinyalakan lagi
+      30 Des 2026 08:55 WIB; hitungan 4 minggu dimulai ulang, paling cepat 27 Jan 2027. Lihat `docs/DEMO_LOG.md`.)
+- [x] Demo boleh sampai 3 posisi terbuka (`max_open_positions = 3`, 30 Des 2026) untuk mempercepat uji alur
+      order. Live tetap 1 (ditolak di `bot_core.config`).
+- [x] Order orphan: `cancel_open_orders_on_exit` dinyalakan, dan strategi mencocokkan order di bursa dengan database
+      tiap 5 menit (24 jam terakhir). Order yang tidak dikenal hanya diperingatkan (log, Telegram, dashboard Sistem);
+      tidak dibatalkan atau dijual otomatis.
+- [ ] Order lewat WebSocket: **tidak dikerjakan.** Freqtrade 2026.11 mengirim order lewat REST; WebSocket hanya untuk
+      lilin dan orderbook. Menambalnya sendiri berisiko order ganda saat koneksi putus, sementara strategi 1 jam
+      tidak butuh selisih puluhan milidetik.
 - [x] FreqUI dicoba lalu **dihapus**: `bot-web` dipilih sebagai satu-satunya dashboard (laba/rugi sudah setelah
       pajak; API Freqtrade bisa menjual paksa). Lihat riwayat di `docs/DEMO_LOG.md`.
 - [x] `bot-web`: login, 5 halaman hash routing (`Ringkasan`, `Trade`, `Pasar`, `Sinyal`, `Sistem`), tema bawaan
@@ -47,10 +55,14 @@ ide sendiri. Laporan lengkap: `docs/FASE1.md`.
       harga dan posisi (TradingView Lightweight Charts) dengan lilin berjalan live (`chart.<mode>.json`,
       throttle 5 detik), laba/rugi setelah pajak, tombol kill switch dengan konfirmasi. Tetap hanya di
       127.0.0.1; dari ponsel lewat Tailscale. Teruji E2E dengan Playwright.
-- [ ] Telegram: isi token dan chat ID di `.env`. (Dilewati atas permintaan pemilik.)
+- [ ] Telegram: isi token dan chat ID di `.env`. (Dilewati atas permintaan pemilik; wajib sebelum Fase 4.)
+- [ ] Dashboard: tetap HTML/JS biasa tanpa build (riset dengan plugin `ui-ux-pro-max`, 30 Des 2026). Langkah
+      berikutnya: pecah `app.js` jadi ES module di `static/js/`, kartu posisi dalam grid untuk 3 posisi, dan tombol
+      zoom/Reset grafik yang bisa dipakai lewat keyboard. Preact + htm (di-vendor, tanpa build) hanya jika satu panel
+      terus bermasalah. Svelte, React, htmx/Alpine tidak dipilih: butuh build/Node atau bentrok dengan CSP ketat.
 - [x] Pair dinamis (`pair_mode = "trending"`, demo saja): VolumePairList, AgeFilter, SpreadFilter, dan
-      PercentChangePairList dengan blacklist stablecoin, token berleverage, dan saham bertoken. Tetap satu posisi
-      terbuka; dashboard menampilkan progres trade per pasar.
+      PercentChangePairList dengan blacklist stablecoin, token berleverage, dan saham bertoken. Dashboard
+      menampilkan progres trade per pasar.
 - [x] Strategi permisif yang sering trading: `TrendSpot` (1 jam). Diperkirakan rugi setelah biaya dan pajak.
 - [x] Layanan systemd atau Docker Compose dengan restart otomatis, dan peringatan jika `updated_at` di
       `data/state.<mode>.json` lebih tua dari 2 menit saat ada posisi terbuka.
@@ -60,6 +72,24 @@ ide sendiri. Laporan lengkap: `docs/FASE1.md`.
 
 ## Fase 3 — Lab riset ML dan AI agent (bisa paralel dengan Fase 2)
 
+**Arah baru (ditinjau 30 Des 2026).** Data sampai 28 Des 2026 sudah terpakai, jadi bukti hanya bisa datang dari
+data baru. Butir yang belum dicentang di bawah diganti atau didahului oleh rencana ini:
+
+- [ ] **Uji maju yang dicatat lebih dulu.** Tulis hipotesis, parameter, dan tanggal penilaian di `docs/RISET.md`
+      sebelum datanya ada. Kandidat: EMA 20/100 (4 jam), breakout harian 20/10, dan `BreakoutSpot` (4 jam, 100/50).
+      Penilaian sekali, misalnya setelah 3 bulan data baru, dengan `fetch_klines.py` + `bot_core.backtest` secara
+      offline (tanpa proses Freqtrade tambahan, aman untuk RAM VPS). Biaya 0,1% per order dan pajak jual 1% tetap
+      dihitung.
+- [ ] **Perbaiki batas data agen sebelum dipakai lagi.** `split_holdout` memotong berdasarkan jumlah baris; ganti
+      dengan batas tanggal yang sama dengan uji akhir proyek (`docs/TINJAUAN_BOT_AGENT.md`). Sesudah itu agen hanya
+      dipakai untuk mengusulkan hipotesis yang dicatat sebelum data baru masuk, bukan menguji di data lama.
+- [ ] **Fokus jarang trading.** Biaya bolak-balik sekitar 1,2% (biaya + pajak) membuat strategi 1 jam sulit bertahan.
+      Utamakan 4 jam atau harian. Pastikan tarif pajak (1% luar negeri vs 0,21% platform berizin) ke konsultan pajak.
+- Skor bayangan LightGBM tetap opsional dengan prioritas rendah. Perbandingan FreqAI **dicoret**: butuh RAM besar
+      dan belum ada keunggulan yang perlu dilatih ulang otomatis.
+
+Butir lama:
+
 - [x] `add_features` dipindah ke `bot_core.features` supaya strategi live dan lab memakai fungsi yang sama.
 - [x] `research/train_example.py` diperluas: Optuna dengan batas 50 percobaan, catatan semua percobaan di SQLite,
       20% data terakhir tetap terkunci sampai pilihan akhir.
@@ -68,7 +98,8 @@ ide sendiri. Laporan lengkap: `docs/FASE1.md`.
 - [x] Jurnal sinyal (langkah pertama): setiap upaya entry dicatat ke `data/signals.<mode>.jsonl` beserta fitur
       dan alasan diterima atau ditolak. Hanya mengamati; tidak mengubah stake atau keputusan.
 - [x] `bot-agent` memakai login Claude Pro (penyedia `claude-agent`) sebagai default; kunci API Anthropic hanya
-      lewat `--provider anthropic`. Tes offline lulus; panggilan nyata dengan login belum diuji (`docs/RISET.md`).
+      lewat `--provider anthropic`. Tes offline lulus; uji nyata dengan login 30 Des 2026 menghasilkan laporan, kode
+      keluar tidak tercatat (`docs/RISET.md`).
 - [ ] Tinjauan `bot-agent` pada 80% data tertua tanpa kunci Bybit (langkah berikutnya).
 - [ ] Skor LightGBM mode bayangan di tiap keputusan, tanpa pernah memblokir (kolom `shadow_p_up` sudah ada
       dan tetap `null` selama `models/lgbm.txt` belum ada; Fase 3 ditunda sementara).
@@ -79,6 +110,20 @@ ide sendiri. Laporan lengkap: `docs/FASE1.md`.
 
 ## Fase 4 — Live kecil (keputusan pemilik)
 
+Prasyarat tambahan (30 Des 2026). Kejadian 29 Des menunjukkan stop spot hanya berjalan selama bot hidup
+(Freqtrade tidak mendukung `stoploss_on_exchange` untuk spot Bybit):
+
+- [ ] Hanya strategi yang lulus uji maju Fase 3 dan 4 minggu demo. `TrendSpot` dan `RandomSpot` tetap ditolak di live.
+- [ ] RAM VPS minimal 4 GB (boot 29 Des berakhir `crash`, dugaan kehabisan memori di 1,9 GB).
+- [ ] Telegram wajib diisi; peringatan detak jantung dan order orphan tidak boleh hanya masuk log.
+- [ ] Prosedur tertulis untuk menutup posisi manual di Bybit saat bot mati. Order TP/SL buatan sendiri di bursa tidak
+      dipakai: bisa bentrok dengan Freqtrade (saldo terkunci atau jual ganda).
+- [ ] Skrip ekspor penjualan bulanan dari `trades.live.sqlite` untuk setoran PPh (laba/rugi Telegram belum dipotong
+      pajak).
+- [ ] `max_open_positions = 1` (ditegakkan kode), satu host, kunci live terikat IP tanpa izin penarikan.
+
+Butir lama:
+
 - [ ] Pemilik sendiri membuat kunci live, mengisi `.env`, menyalakan `LIVE_TRADING_ENABLED=true`, dan
       mengubah `mode = "live"`. Ketiganya wajib; bot menolak jika satu kurang.
 - [ ] Pemilik mencatat penjualan untuk pajak (1% PPh final di platform luar negeri disetor sendiri).
@@ -88,3 +133,12 @@ ide sendiri. Laporan lengkap: `docs/FASE1.md`.
 ## Fase 5 — Naik bertahap
 
 - [ ] Modal dinaikkan sedikit demi sedikit setelah tiap tahap stabil; kill switch tetap aktif; tinjau log mingguan.
+
+Gerbang terukur yang diusulkan (30 Des 2026; angka final ditentukan pemilik):
+
+- [ ] Naik tahap hanya setelah minimal 30 trade live **dan** minimal 4 minggu di tahap itu.
+- [ ] Selisih hasil dengan backtest periode yang sama bisa dijelaskan (biaya, slippage, pair yang berbeda).
+- [ ] Drawdown tahap itu jauh di bawah ambang kill switch.
+- [ ] Naik paling banyak 2 kali lipat per tahap. Jika drawdown tahap itu melewati separuh `max_total_drawdown`,
+      modal turun satu tahap.
+- [ ] Tinjauan mingguan dari jurnal sinyal dan catatan trade, dicatat di log terpisah.

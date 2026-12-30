@@ -50,8 +50,15 @@ live; **vectorbt** dan **backtesting.py** hanya untuk riset.
 - **Stop dijaga bot, bukan bursa.** Freqtrade belum mendukung stoploss on exchange untuk spot Bybit. Jika
   komputer mati atau internet putus, stop tidak jalan. Karena itu bot sebaiknya di VPS dengan restart otomatis
   dan peringatan jika detak jantung berhenti (`docs/OPERASI.md`).
-- **Satu posisi terbuka; banyak pasar hanya di demo (pair_mode = trending).** `max_open_positions` sengaja
-  dibatasi 1. Lihat "Aturan pasar" di bawah.
+- **Live satu posisi terbuka; demo dan dryrun boleh sampai 3.** `max_open_positions` 1 sampai 3; lebih dari 1
+  ditolak di live (`bot_core.config`). Banyak pasar hanya di demo (pair_mode = trending). Lihat "Aturan pasar".
+- **Order orphan hanya diperingatkan.** Freqtrade mencocokkan order yang ada di database saat start dan saat
+  saldo kurang untuk exit, dan dengan `cancel_open_orders_on_exit` membatalkan order belum terisi saat berhenti.
+  Order di bursa yang tidak pernah tercatat (misalnya terkirim tepat sebelum crash, atau order manual) dicari
+  strategi tiap 5 menit pada 24 jam terakhir (`bot_core.orphans`), ditulis ke `data/orphans.<mode>.json`, log,
+  dan Telegram. Bot tidak membatalkan atau menjualnya otomatis.
+- **Order lewat REST.** Freqtrade 2026.11 memakai WebSocket publik Bybit hanya untuk lilin dan orderbook;
+  order, saldo, dan status order lewat REST. CCXT punya `createOrderWs`, tapi Freqtrade tidak memakainya.
 - **Satu akun untuk satu bot.** Trade manual di akun yang sama mengacaukan hitungan; pakai sub-akun.
 - **Kill switch juga berlaku di backtest.** Jika strategi rugi 10%, backtest berhenti membuka posisi dari situ,
   persis seperti bot sungguhan.

@@ -23,7 +23,7 @@ Tautan aktif ditandai `aria-current="page"`, latar `--surface-alt`, garis aksen 
 | `#/trade` | Trade | 4 KPI ringkas (trade selesai, menang/kalah, win rate, total hasil bersih), grafik laba/rugi kumulatif (`BaselineSeries`), dan tabel trade selesai dengan tata letak kartu di layar sempit (< 640px) serta paginasi bertahap. |
 | `#/pasar` | Pasar | Daftar chip whitelist aktif saat ini, tabel ringkasan per pasar (klik pasar untuk membuka grafiknya di `#/`), dan tabel riwayat perubahan whitelist dari `/api/pairs`. |
 | `#/sinyal` | Sinyal | Filter `Semua` / `Diterima` / `Ditolak` dengan jumlah nyata, tabel jurnal sinyal (waktu, pair, keputusan, alasan, stake, harga, stop, `shadow_p_up` yang tampil `-` saat `null`), dan catatan jujur bahwa Fase 3 ditunda sehingga `shadow_p_up` hanya untuk pengamatan. |
-| `#/sistem` | Sistem | Konfigurasi dan status hanya-baca dari `/api/system`: mode, strategi, timeframe, mode pair, pair konfigurasi, modal, aturan risiko (`risk_per_trade`, `max_daily_loss`, `max_total_drawdown`, `max_open_positions`, `fee_rate`, `sell_tax_rate`), heartbeat terakhir, status kill switch, dan cadangan terakhir. |
+| `#/sistem` | Sistem | Konfigurasi dan status hanya-baca dari `/api/system`: mode, strategi, timeframe, mode pair, pair konfigurasi, modal, aturan risiko (`risk_per_trade`, `max_daily_loss`, `max_total_drawdown`, `max_open_positions`, `fee_rate`, `sell_tax_rate`), heartbeat terakhir, status kill switch, cadangan terakhir, dan order orphan (pemeriksaan terakhir, jumlah, daftar; hanya peringatan). |
 
 ## Token warna dan tema
 

@@ -18,6 +18,7 @@ from bot_core.backtest import (
 )
 from bot_core.config import ConfigError, LiveNotEnabledError, Mode, PairMode, parse_config
 from bot_core.costs import buy_cost, freqtrade_fee, sell_proceeds
+from bot_core.orphans import find_orphans
 from bot_core.pairs import pair_blacklist, pair_whitelist, pairlists, require_pair
 from bot_core.risk import RiskGuard
 from bot_core.signal_journal import append, pairs_record, signal_record
@@ -60,7 +61,8 @@ def test_live_needs_exact_flag(flag):
         ("risk_per_trade = 0.005", "risk_per_trade = 0.5"),
         ("risk_per_trade = 0.005", "risk_per_trade = nan"),
         ("max_daily_loss = 0.02", "max_daily_loss = 0"),
-        ("max_open_positions = 1", "max_open_positions = 3"),
+        ("max_open_positions = 1", "max_open_positions = 4"),
+        ("max_open_positions = 1", "max_open_positions = 0"),
         ("fee_rate = 0.001", "fee_rate = -0.001"),
         ("sell_tax_rate = 0.01", ""),
         ("sell_tax_rate = 0.01", 'sell_tax_rate = "1%"'),
@@ -76,6 +78,40 @@ def test_rejects_bad_config(old, new):
     assert old in EXAMPLE
     with pytest.raises(ConfigError):
         parse_config(EXAMPLE.replace(old, new))
+
+
+@pytest.mark.parametrize("mode", ["demo", "dryrun"])
+def test_three_positions_allowed_outside_live(mode):
+    text = EXAMPLE.replace("max_open_positions = 1", "max_open_positions = 3")
+    cfg = parse_config(text.replace('mode = "demo"', f'mode = "{mode}"'))
+    assert cfg.risk.max_open_positions == 3
+
+
+def test_live_keeps_one_position():
+    text = EXAMPLE.replace("max_open_positions = 1", "max_open_positions = 2")
+    with pytest.raises(ConfigError, match="hanya untuk demo atau dryrun"):
+        parse_config(text.replace('mode = "demo"', 'mode = "live"'))
+
+
+def test_find_orphans_reports_unknown_open_or_filled_orders():
+    orders = [
+        {"id": "1", "symbol": "BTC/USDT", "side": "buy", "status": "closed", "filled": 0.1},
+        {"id": "2", "symbol": "ETH/USDT", "side": "buy", "status": "open", "filled": 0,
+         "amount": 1, "price": 3000, "timestamp": 20},
+        {"id": "3", "symbol": "SOL/USDT", "side": "sell", "status": "canceled", "filled": 0},
+        {"id": "4", "symbol": "SOL/USDT", "side": "sell", "status": "canceled", "filled": 2,
+         "average": 150, "timestamp": 10},
+        {"id": "4", "symbol": "SOL/USDT", "side": "sell", "status": "canceled", "filled": 2,
+         "average": 150, "timestamp": 10},
+        {"id": None, "status": "open"},
+    ]  # fmt: skip
+    found = find_orphans(orders, known_ids={"1"})
+    assert [o["id"] for o in found] == ["4", "2"]  # urut waktu, tanpa duplikat
+    assert found[0] == {
+        "id": "4", "pair": "SOL/USDT", "side": "sell", "status": "canceled",
+        "amount": 0.0, "filled": 2.0, "price": 150.0, "ts_ms": 10,
+    }  # fmt: skip
+    assert find_orphans(orders, known_ids={"1", "2", "4"}) == []
 
 
 # --- Ukuran posisi dan batas rugi ---

@@ -433,6 +433,10 @@ def test_live_refuses_dynamic_pairlists(tmp_path):
 TRENDING_CFG = parse_config(TRENDING)
 
 
+def test_open_orders_are_cancelled_when_bot_stops(tmp_path):
+    assert build_config(CFG, Mode.DEMO, tmp_path, {})["cancel_open_orders_on_exit"] is True
+
+
 def test_static_config_is_one_fixed_pair(tmp_path):
     config = build_config(CFG, Mode.DEMO, tmp_path, {})
     assert config["pairlists"] == [{"method": "StaticPairList"}]

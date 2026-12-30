@@ -60,6 +60,8 @@ def build_config(cfg: BotConfig, mode: Mode, root: Path, env: Mapping[str, str])
             "pair_blacklist": pair_blacklist(cfg.pair_mode),
         },
         "pairlists": pairlists(cfg.pair_mode),
+        # Order yang belum terisi dibatalkan saat bot berhenti, supaya tidak tertinggal di bursa.
+        "cancel_open_orders_on_exit": True,
         "internals": {"process_throttle_secs": 5},
         "initial_state": "running",
         "db_url": f"sqlite:///{db_path(root, mode).as_posix()}",

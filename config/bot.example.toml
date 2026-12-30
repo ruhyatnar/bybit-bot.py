@@ -26,7 +26,7 @@ breakout_exit = 50          # jual dan stop di harga terendah 50 lilin
 risk_per_trade = 0.005      # 0,5% saldo per trade
 max_daily_loss = 0.02       # berhenti buka posisi baru jika rugi 2% hari itu
 max_total_drawdown = 0.10   # kill switch di rugi 10% dari modal awal bot
-max_open_positions = 1
+max_open_positions = 1       # 1 sampai 3; lebih dari 1 hanya demo/dryrun (uji lebih cepat), live tetap 1
 fee_rate = 0.001            # Bybit spot non-VIP: 0,1% per order
 # Pajak final penjualan aset kripto (PMK 50/2025): 1% lewat platform luar negeri seperti Bybit global,
 # 0,21% lewat platform berizin Indonesia. Dihitung di ukuran posisi dan backtest; bursa tidak memotongnya

@@ -46,6 +46,7 @@ class FakeDP:
         self._ticker_error = ticker_error
         self.ticker_calls: list[str] = []
         self.messages: list[str] = []
+        self._exchange: Any = None
 
     def current_whitelist(self) -> list[str]:
         return list(self._whitelist)
@@ -93,6 +94,7 @@ def make_strategy(
     strat.guard = TradingGuard(cfg)
     strat.tax_in_fee = True
     strat.trading = trading
+    strat.exchange_orders = False
     strat.timeframe = "1h"
     strat._chart_file = chart_path(tmp_path, cfg.mode)
     strat._pairs_file = pairs_path(tmp_path, cfg.mode)
@@ -460,3 +462,78 @@ def test_ignores_invalid_price_empty_candles_and_backtest_mode(
     strat_bt._tick(t1)
     assert dp_bt.ticker_calls == []
     assert not strat_bt._chart_file.exists()
+
+
+# --- Order orphan ---
+
+
+@dataclass
+class FakeOrder:
+    order_id: str
+
+
+class FakeExchange:
+    def __init__(self, orders: dict[str, list[dict[str, Any]]], error: Exception | None = None):
+        self.orders = orders
+        self.error = error
+        self.calls: list[tuple[str, datetime]] = []
+
+    def fetch_orders(self, pair: str, since: datetime) -> list[dict[str, Any]]:
+        self.calls.append((pair, since))
+        if self.error is not None:
+            raise self.error
+        return self.orders.get(pair, [])
+
+
+def make_orphan_strategy(tmp_path, monkeypatch, exchange, trades):
+    strat, dp, _ = make_strategy(
+        tmp_path, monkeypatch, whitelist=["BTC/USDT", "ETH/USDT"], trades=trades
+    )
+    strat.exchange_orders = True
+    strat._orphans_file = tmp_path / "data" / "orphans.demo.json"
+    strat._orphan_checked_at = None
+    strat._orphans_reported = set()
+    dp._exchange = exchange
+    return strat, dp
+
+
+def test_orphan_check_reports_unknown_orders_once_and_is_throttled(tmp_path, monkeypatch):
+    now = datetime(2026, 12, 30, 2, 0, tzinfo=UTC)
+    known = FakeTrade("SOL/USDT", is_open=True)
+    known.orders = [FakeOrder("k1")]  # type: ignore[attr-defined]
+    known.close_date_utc = None  # type: ignore[attr-defined]
+    exchange = FakeExchange(
+        {
+            "SOL/USDT": [{"id": "k1", "symbol": "SOL/USDT", "status": "closed", "filled": 1}],
+            "ETH/USDT": [
+                {"id": "x9", "symbol": "ETH/USDT", "side": "buy", "status": "closed", "filled": 0.5}
+            ],
+        }
+    )
+    strat, dp = make_orphan_strategy(tmp_path, monkeypatch, exchange, [known])
+
+    strat._check_orphans(now)
+    data = json.loads(strat._orphans_file.read_text(encoding="utf-8"))
+    assert [o["id"] for o in data["orphans"]] == ["x9"]
+    assert sorted(p for p, _ in exchange.calls) == ["BTC/USDT", "ETH/USDT", "SOL/USDT"]
+    assert all(since == now - strategy_mod.ORPHAN_LOOKBACK for _, since in exchange.calls)
+    assert len(dp.messages) == 1 and "x9" in dp.messages[0]
+
+    # Dalam 5 menit tidak memanggil bursa lagi; setelahnya memeriksa ulang tanpa pesan ganda.
+    strat._check_orphans(now + timedelta(seconds=60))
+    assert len(exchange.calls) == 3
+    strat._check_orphans(now + timedelta(seconds=strategy_mod.ORPHAN_CHECK_INTERVAL_S))
+    assert len(exchange.calls) == 6
+    assert len(dp.messages) == 1
+
+
+def test_orphan_check_error_never_blocks_trading(tmp_path, monkeypatch, caplog):
+    now = datetime(2026, 12, 30, 2, 0, tzinfo=UTC)
+    strat, _ = make_orphan_strategy(
+        tmp_path, monkeypatch, FakeExchange({}, error=RuntimeError("bursa putus")), []
+    )
+    with caplog.at_level(logging.ERROR):
+        strat.bot_loop_start(now)
+    assert strat.guard.ready is True
+    assert "order orphan gagal" in caplog.text
+    assert not strat._orphans_file.exists()

@@ -28,11 +28,13 @@ bahasa Indonesia; jawab dan tulis komentar kode dalam bahasa Indonesia.
 
 ## Struktur
 
-- `src/bot_core` — tanpa jaringan dan tanpa Freqtrade: `config`, `risk`, `costs`, `signals`, `backtest`,
+- `src/bot_core` — tanpa jaringan dan tanpa Freqtrade: `config` (`max_open_positions` 1 sampai 3; lebih dari 1
+  hanya demo/dryrun), `risk`, `costs`, `signals`, `backtest`, `orphans`,
   `features` dan `model` (fitur dan model LightGBM), `journal` (baca catatan trade SQLite), `state` (keadaan yang selamat dari restart), `env` (.env dan pemilihan mode).
 - `src/bot_engine` — `cli` (perintah `bot`), `ftconfig` (konfigurasi Freqtrade tanpa rahasia), `guard`
   (`TradingGuard`), `strategy` (`GuardedSpotStrategy`: semua callback risiko, jurnal sinyal/whitelist,
-  dan lilin berjalan live di `chart.<mode>.json` dengan throttle 5 detik), `ft` (menjalankan Freqtrade),
+  lilin berjalan live di `chart.<mode>.json` dengan throttle 5 detik, dan pemeriksa order orphan tiap 5 menit ke
+  `orphans.<mode>.json` yang hanya memperingatkan), `ft` (menjalankan Freqtrade),
   `watch` (peringatan detak jantung dan cadangan).
 - `user_data/strategies/` — hanya sinyal masuk dan keluar, dipilih lewat `strategy_name`. `EmaCrossSpot` memakai
   `bot_core.signals` yang sama dengan backtest sederhana. `BreakoutSpot` (penembusan 100/50, hanya 4h),

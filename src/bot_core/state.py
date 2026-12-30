@@ -94,6 +94,11 @@ def pairs_path(root: Path, mode: str) -> Path:
     return root / "data" / f"pairs.{mode}.jsonl"
 
 
+def orphans_path(root: Path, mode: str) -> Path:
+    """Hasil pemeriksaan terakhir order di bursa yang tidak tercatat di database bot."""
+    return root / "data" / f"orphans.{mode}.json"
+
+
 def chart_path(root: Path, mode: str) -> Path:
     """Lilin terakhir yang dilihat strategi, ditulis bot untuk dashboard."""
     return root / "data" / f"chart.{mode}.json"

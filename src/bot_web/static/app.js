@@ -897,6 +897,20 @@ function showSystem(data) {
     $('sys-backup-facts').hidden = true;
     $('sys-backup-empty').hidden = false;
   }
+
+  const o = data.orphans;
+  const orphanFacts = o
+    ? [
+        ['Pemeriksaan terakhir', dateTime(new Date(o.checked_at * 1000)), ''],
+        ['Jumlah', number(o.orphans.length, 0), o.orphans.length ? 'down' : ''],
+        ...o.orphans.map(x => [
+          x.pair || '-',
+          `${x.side} ${x.status}, terisi ${coin(x.filled)} (id ${x.id})`,
+          'mono down',
+        ]),
+      ]
+    : [['Pemeriksaan terakhir', 'Belum ada (demo/live saja, tiap 5 menit)', '']];
+  appendFacts($('sys-orphan-facts'), orphanFacts);
 }
 
 $('system-refresh').addEventListener('click', () => {

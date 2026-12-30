@@ -31,8 +31,9 @@ Satu-satunya tampilan web adalah dashboard `bybit-bot-web`; API web Freqtrade ti
 
 ## Pasar yang ditradingkan
 
-Satu posisi terbuka; banyak pasar hanya di demo (`pair_mode = "trending"` di `config/bot.toml`). Aturannya ada
-di `docs/ARCHITECTURE.md`, bagian "Aturan pasar". Setelah mengubah `pair_mode`, restart `bybit-bot`.
+Live satu posisi terbuka; demo dan dryrun boleh sampai 3 (`max_open_positions`). Banyak pasar hanya di demo
+(`pair_mode = "trending"` di `config/bot.toml`). Aturannya ada di `docs/ARCHITECTURE.md`, bagian "Aturan pasar".
+Setelah mengubah `pair_mode` atau `max_open_positions`, restart `bybit-bot`.
 
 ## Jaringan
 
@@ -70,6 +71,16 @@ Tanpa Telegram, peringatan hanya tercatat di `journalctl --user -u bybit-bot-wat
 dashboard atau jalankan `uv run bot status` minimal sekali sehari, terutama saat ada posisi terbuka.
 
 Pengawas berjalan di komputer yang sama. Jika komputernya mati atau internetnya putus, tidak ada pesan yang terkirim.
+
+### Order orphan
+
+Di demo dan live, bot mencocokkan order di bursa (24 jam terakhir, pair whitelist dan pair trade terakhir) dengan
+database-nya tiap 5 menit. Order yang terbuka atau terisi tetapi tidak dikenal bot masuk ke log (WARNING),
+Telegram, `data/orphans.<mode>.json`, dan halaman Sistem di dashboard. Bot **tidak** membatalkan atau menjualnya.
+Cara menangani: buka riwayat order di Bybit, pastikan asalnya (order manual, atau order yang terkirim tepat sebelum
+crash), lalu batalkan atau jual manual. Selama uji demo, jangan trading manual di akun yang sama.
+
+Saat bot berhenti normal, order yang belum terisi dibatalkan otomatis (`cancel_open_orders_on_exit`).
 
 ## Cadangan
 

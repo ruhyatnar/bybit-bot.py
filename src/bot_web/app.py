@@ -36,6 +36,7 @@ from bot_core.state import (
     db_path,
     kill_path,
     load_state,
+    orphans_path,
     pairs_path,
     signals_path,
     state_path,
@@ -147,6 +148,19 @@ class BackupInfo(BaseModel):
     modified_at: float
 
 
+class OrphanOrder(BaseModel):
+    id: str
+    pair: str
+    side: str
+    status: str
+    filled: float
+
+
+class OrphanInfo(BaseModel):
+    checked_at: float
+    orphans: list[OrphanOrder]
+
+
 class SystemInfo(BaseModel):
     mode: str
     strategy_name: str
@@ -161,6 +175,7 @@ class SystemInfo(BaseModel):
     kill_switch: bool
     kill_reason: str
     last_backup: BackupInfo | None
+    orphans: OrphanInfo | None
 
 
 class Login(BaseModel):
@@ -316,6 +331,29 @@ def _last_backup(root: Path) -> BackupInfo | None:
         if newest is None or st.st_mtime > newest[0]:
             newest = (st.st_mtime, info)
     return newest[1] if newest is not None else None
+
+
+def _read_orphans(path: Path) -> OrphanInfo | None:
+    """Hasil pemeriksaan order orphan terakhir dari bot; None jika belum ada atau rusak."""
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+        checked_at = _finite_float(raw.get("checked_at"))
+        if checked_at is None:
+            return None
+        orders = [
+            OrphanOrder(
+                id=str(o.get("id", "")),
+                pair=str(o.get("pair", "")),
+                side=str(o.get("side", "")),
+                status=str(o.get("status", "")),
+                filled=_finite_float(o.get("filled")) or 0.0,
+            )
+            for o in raw.get("orphans", [])
+            if isinstance(o, dict)
+        ]
+    except (OSError, ValueError, AttributeError, TypeError):
+        return None
+    return OrphanInfo(checked_at=checked_at, orphans=orders)
 
 
 def _file_fingerprint(path: Path) -> tuple[int, int] | None:
@@ -561,6 +599,7 @@ def create_app(root: Path, cfg: BotConfig, mode: Mode, password: str) -> FastAPI
             kill_switch=killed,
             kill_reason=(known.kill_reason or "dinyalakan manual") if killed else "",
             last_backup=_last_backup(root),
+            orphans=_read_orphans(orphans_path(root, mode)),
         )
 
     @api.post("/kill")

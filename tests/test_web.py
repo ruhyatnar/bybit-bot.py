@@ -503,6 +503,33 @@ def test_system_endpoint_before_run_and_without_backup(client, tmp_path):
         "kill_switch": False,
         "kill_reason": "",
         "last_backup": None,
+        "orphans": None,
+    }
+
+
+def test_system_endpoint_reports_orphan_orders(client, tmp_path):
+    path = tmp_path / "data" / "orphans.demo.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("{rusak", encoding="utf-8")
+    assert client.get("/api/system").json()["orphans"] is None
+    path.write_text(
+        json.dumps(
+            {
+                "checked_at": 1798600000.0,
+                "orphans": [
+                    {"id": "x9", "pair": "ETH/USDT", "side": "buy", "status": "closed",
+                     "filled": 0.5, "price": 3000.0},
+                    "bukan-objek",
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )  # fmt: skip
+    assert client.get("/api/system").json()["orphans"] == {
+        "checked_at": 1798600000.0,
+        "orphans": [
+            {"id": "x9", "pair": "ETH/USDT", "side": "buy", "status": "closed", "filled": 0.5}
+        ],
     }
 
 

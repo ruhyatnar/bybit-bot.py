@@ -40,6 +40,7 @@ lewat `git pull` dan `git push`.
 
 | | |
 | --- | --- |
+| Catatan | Tabel ini keadaan sebelum bot dinyalakan lagi 30 Des 2026 08:55 WIB; lihat "Catatan kejadian" |
 | Lokasi | VPS `tencent-vps`; boot terakhir 29 Des 2026 19:09 WIB (boot sebelumnya berakhir `crash`) |
 | Mode / strategi | `demo`, `TrendSpot` 1h, `pair_mode = "trending"` (8 pair terakhir: BTC, ETH, HYPE, ICNT, PUMP, SOL, VVV, XRP) |
 | Layanan | `bybit-bot` `failed` (status 130 karena SIGINT saat stop), `bybit-bot-web` dan `bybit-bot-watch` `inactive`; ketiganya `disabled` |
@@ -206,3 +207,7 @@ Isi bagian "Catatan kejadian" setiap kali kondisi berubah (order, stop, restart,
   pindah ke laptop lewat `git pull` dan `git push`.
 - 30 Des 2026, 08:10 WIB (`tencent-vps`): pemeriksaan progres oleh asisten. Bot masih mati; harga publik VVV
   `35.945`, di bawah stop `36.84`. Bot tidak dinyalakan; menunggu keputusan pemilik (keputusan terbuka nomor 7).
+- 30 Des 2026, 08:55 WIB (`tencent-vps`): atas permintaan pemilik, ketiga layanan dinyalakan dan di-enable lagi
+  (keputusan terbuka nomor 7 selesai). Freqtrade langsung menutup `VVV/USDT` dengan `stop_loss` (terisi 08:55:54,
+  rugi `-4.76 USDT` sebelum pajak, `-6,1%`). Rugi jauh melewati jarak stop karena harga turun saat bot mati: contoh
+  nyata bahwa stop spot hanya berjalan selama bot hidup. Hitungan 4 minggu dimulai ulang dari sini.
