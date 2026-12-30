@@ -248,8 +248,8 @@ Hasil verifikasi ulang, rentang `20250601-20251122`, pair BTC, ETH, SOL, XRP, `-
 
 ### Penelusuran sebab bias EmaCrossSpot
 
-1. **Sinyal kausal.** `add_signals` dihitung ulang pada 655 titik potong untuk tiap pair. Nilai baris yang sama (`ema_fast`, `ema_slow`, `stop_low`, `cross_up`, `cross_down`) tidak pernah berbeda antara data penuh dan data terpotong. Skrip: `/tmp/rig-fase1/causal_check.py`.
-2. **Varian diagnostik** di `/tmp/rig-fase1/strat/` (bukan kode repo). Sinyalnya sama, hanya lapisan backtest yang berbeda:
+1. **Sinyal kausal.** `add_signals` dihitung ulang pada 655 titik potong untuk tiap pair. Nilai baris yang sama (`ema_fast`, `ema_slow`, `stop_low`, `cross_up`, `cross_down`) tidak pernah berbeda antara data penuh dan data terpotong. Skrip: `research/lookahead_diag/causal_check.py`.
+2. **Varian diagnostik** di `research/lookahead_diag/` (tidak dipakai bot; hanya untuk analisis). Sinyalnya sama, hanya lapisan backtest yang berbeda:
 
 | Varian | Protections | Stake | Keluar karena kill switch | Trade | Sinyal exit bias |
 | --- | --- | --- | --- | --- | --- |

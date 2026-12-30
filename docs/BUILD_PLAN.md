@@ -1,5 +1,7 @@
 # Rencana pembangunan bertahap
 
+Catatan serah-terima untuk sesi berikutnya: `docs/LANJUTKAN.md`.
+
 Setiap fase punya syarat lulus. Jika belum lulus, jangan lanjut; perbaiki dulu.
 Prompt untuk memulai tiap fase di Claude Code ada di `docs/PROMPTS.md`.
 
