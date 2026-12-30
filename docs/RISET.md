@@ -3,6 +3,10 @@
 Semua angka sudah dipotong biaya 0,1% per order dan pajak penjualan 1%. Modal simulasi 1.000 USDT dengan risiko
 0,5% per trade. Hasil masa lalu tidak menjamin hasil berikutnya.
 
+**Catatan 30 Des 2026 (malam):** `bot_core.backtest.simulate` tidak lagi berhenti di batas rugi total (hanya dicatat di
+`Report.total_loss_reached`), karena kapan batas itu menyala bergantung pada tanggal mulai. Tabel di bawah dihitung sebelum
+perubahan ini dan tidak dihitung ulang; yang terpengaruh hanya run yang melewati batas rugi total 10%. Lihat `docs/FASE1.md`.
+
 **Status 28 Des 2026: belum ada strategi yang terbukti layak untuk uang sungguhan.** Demo memakai `TrendSpot`
 dengan `pair_mode = "trending"` (sejak 28 Des 2026), tetap hanya untuk menguji alur order.
 

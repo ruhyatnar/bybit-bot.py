@@ -32,6 +32,7 @@ from bot_core.journal import read_closed_trades, read_open_trades
 from bot_core.model import ModelInfo, SignalModel, model_path, save_model
 from bot_core.signals import add_breakout_signals, add_random_signals, add_trend_signals
 from bot_core.state import chart_path, db_path, kill_path, load_state, state_path
+from bot_engine import cli
 from bot_engine.ftconfig import build_config
 from fake_bybit import FakeBybit, Market, now_ms
 from helpers import (
@@ -152,6 +153,32 @@ def test_kill_file_closes_position_and_survives_restart(root):
         kill_path(root).unlink()
         again = start_bot(root, fake)
         assert again.strategy.guard.killed
+        loop(again, 2)
+        assert len(fake.orders) == 2
+
+
+def test_kill_while_bot_is_down_closes_position_on_next_start(root):
+    """`bot kill` saat bot mati: posisi tetap di bursa dan di database sampai bot hidup lagi."""
+    with FakeBybit(candles_ending_in_buy_signal(now_ms())) as fake:
+        first = start_bot(root, fake)
+        loop(first, 2)
+        (before,) = Trade.get_trades_proxy(is_open=True)
+        del first  # bot mati: tidak ada putaran lagi
+
+        assert cli.main(["kill"]) == 0
+        assert kill_path(root).exists()
+        assert [o["side"] for o in fake.orders] == ["Buy"]
+
+        fake.price *= 0.97  # harga turun selama bot mati; stop tidak dijaga
+        again = start_bot(root, fake)
+        (open_now,) = Trade.get_trades_proxy(is_open=True)
+        assert open_now.id == before.id
+        loop(again, 2)
+        assert again.strategy.guard.killed
+        assert [o["side"] for o in fake.orders] == ["Buy", "Sell"]
+        (closed,) = Trade.get_trades_proxy(is_open=False)
+        assert closed.id == before.id and closed.exit_reason == "kill_switch"
+        assert not Trade.get_trades_proxy(is_open=True)
         loop(again, 2)
         assert len(fake.orders) == 2
 

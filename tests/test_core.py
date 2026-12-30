@@ -14,6 +14,7 @@ from bot_core.backtest import (
     read_csv,
     run_breakout,
     run_ema_cross,
+    simulate,
     split_by_date,
     split_holdout,
 )
@@ -185,6 +186,21 @@ def test_backtest_trades_and_tax_lowers_return():
     free = run_ema_cross(df, CFG.strategy, NO_TAX, 1000)
     assert taxed.trades > 5 and 0 <= taxed.win_rate <= 1 and 0 <= taxed.max_drawdown_pct < 100
     assert taxed.return_pct < free.return_pct
+
+
+def test_backtest_does_not_stop_at_total_loss_limit_but_records_it():
+    """Batas rugi total bergantung pada tanggal mulai, jadi backtest hanya mencatatnya."""
+    df = random_walk(4000)
+    tight = replace(CFG.risk, max_total_drawdown=0.0005)
+    loose = replace(CFG.risk, max_total_drawdown=0.9)
+    seen = run_ema_cross(df, CFG.strategy, tight, 1000)
+    quiet = run_ema_cross(df, CFG.strategy, loose, 1000)
+    assert seen.total_loss_reached and not quiet.total_loss_reached
+    assert replace(seen, total_loss_reached=False) == quiet
+
+    signals = add_signals(df, CFG.strategy)
+    enforced = simulate(signals, tight, 1000, enforce_total_loss=True)
+    assert enforced.total_loss_reached and enforced.trades < seen.trades
 
 
 def test_backtest_fills_at_next_open_not_signal_close():

@@ -288,12 +288,22 @@ Keputusan pemilik: backtest diperbaiki supaya hasilnya tidak bergantung pada tan
   menang 19 dari 122 (15,6%). Exit: 86 `exit_signal` (+6,18%), 36 `stop_loss` (-17,93%), tidak ada `kill_switch`. Batas rugi
   total terlewati pada 9 Nov 2025 18:00 UTC (dicatat, tidak diberlakukan). Angka lama (118 trade, -9,87%, menang 16,9%)
   terpotong kill switch dan **digantikan**. Keduanya tetap negatif setelah biaya dan pajak; ini bukan strategi yang layak.
-- **Belum dilakukan:** `BreakoutSpot` belum diulang (hanya 10 trade, sampelnya tetap di batas minimum). Jendela awal yang
-  digeser dibuktikan oleh tes unit (hasil identik untuk batas berbeda), bukan oleh run Freqtrade terpisah.
-- **Belum diperbaiki, butuh keputusan pemilik:** backtest sederhana `bot_core.backtest.simulate` juga memakai kill switch
-  rugi-total (`RiskGuard(risk, start_equity)` dan `guard.killed` memaksa jual). Fungsi ini dipakai `bot compare`,
-  `research/compare_rules.py`, dan `research/forward_test.py` (penilaian uji maju terdaftar). Mengubahnya mengubah cara
-  uji maju dihitung dan angka tabel di `docs/RISET.md`, jadi tidak disentuh.
+- **`BreakoutSpot` 4h diulang** (rentang dan pair sama): lookahead **tanpa bias**, 46 sinyal diperiksa (0 entry, 0 exit bias),
+  jauh di atas minimum 10. Sebelumnya hanya 10 trade karena kill switch memotong run. Backtest: 46 trade, total **-0,45%**,
+  drawdown 4,29%, menang 14 dari 46 (30,4%); 36 `exit_signal` (+4,65%) dan 10 `stop_loss` (-5,10%), tanpa `kill_switch`.
+  Rugi kecil setelah biaya dan pajak dalam 5,7 bulan; ini bukan bukti keunggulan.
+- **Jendela awal yang digeser** dibuktikan oleh tes (hasil backtest identik untuk batas rugi total berbeda, di Freqtrade dan di
+  `simulate`), bukan oleh run Freqtrade terpisah.
+- **Backtest sederhana `bot_core.backtest.simulate`** (dipakai `bot compare`, `research/compare_rules.py`, dan
+  `research/forward_test.py`) juga diperbaiki atas izin pemilik (30 Des 2026, malam): bawaannya `enforce_total_loss=False`,
+  `Report.total_loss_reached` mencatat batas yang terlewati, dan `forward_test` menulisnya sebagai
+  `batas_rugi_total_terlewati`. Ini terjadi sebelum `eval_start_utc` (31 Des 2026 00:00 UTC), jadi tidak ada data uji maju yang
+  terlihat; `research/prereg/fase3-uji-maju.json` tidak berubah. Angka lama di `docs/RISET.md` dihitung dengan kill switch aktif
+  dan tidak dihitung ulang.
+- **Uji `bot kill` saat bot mati** (tes e2e dengan server Bybit tiruan, `test_kill_while_bot_is_down_closes_position_on_next_start`):
+  posisi tetap terbuka di bursa dan database saat bot mati dan `bot kill` dijalankan; saat bot dinyalakan lagi, putaran pertama
+  menutupnya dengan `exit_reason = kill_switch` dan tidak ada order lain. Uji di demo sungguhan belum, karena entry baru
+  terkunci `MaxDrawdown` sampai sekitar 31 Des 10:00 dan entry paksa tidak diizinkan.
 
 ### Keputusan data `user_data/data/bybit/`
 

@@ -26,6 +26,8 @@ class Report:
     max_drawdown_pct: float
     trades: int
     win_rate: float
+    total_loss_reached: bool = False
+    """True jika rugi total melewati batas risiko; di backtest hanya dicatat, tidak menghentikan."""
 
 
 def read_csv(path: str | Path) -> pd.DataFrame:
@@ -85,18 +87,25 @@ def buy_and_hold(candles: pd.DataFrame, risk: RiskConfig, start_equity: float) -
     )
 
 
-def simulate(df: pd.DataFrame, risk: RiskConfig, start_equity: float) -> Report:
+def simulate(
+    df: pd.DataFrame, risk: RiskConfig, start_equity: float, *, enforce_total_loss: bool = False
+) -> Report:
     """`df` butuh kolom cross_up, cross_down, dan stop_low selain lilin.
 
     Sinyal dihitung di lilin tutup ke-i, order dieksekusi di harga open lilin ke-i+1.
 
     Stop aktif sejak lilin pembelian. Jika harga dibuka di bawah stop, dipakai harga open.
+
+    Batas rugi total dihitung dari modal di lilin pertama, jadi kapan ia menyala bergantung pada
+    tanggal mulai. Karena itu bawaannya hanya dicatat (`Report.total_loss_reached`), sama dengan
+    backtest Freqtrade; `enforce_total_loss=True` memberlakukannya seperti di bot yang berjalan.
     """
     ts = df["ts"].tolist()
     opens, lows, closes = df["open"].tolist(), df["low"].tolist(), df["close"].tolist()
     up, down, stops = df["cross_up"].tolist(), df["cross_down"].tolist(), df["stop_low"].tolist()
 
     guard = RiskGuard(risk, start_equity)
+    guard.enforce_total_loss = enforce_total_loss
     cash, qty, stop, entry_cost = start_equity, 0.0, 0.0, 0.0
     trades = wins = 0
     peak, max_dd = start_equity, 0.0
@@ -137,6 +146,7 @@ def simulate(df: pd.DataFrame, risk: RiskConfig, start_equity: float) -> Report:
         max_drawdown_pct=max_dd * 100,
         trades=trades,
         win_rate=wins / trades if trades else 0.0,
+        total_loss_reached=guard.total_loss_reached or guard.killed,
     )
 
 

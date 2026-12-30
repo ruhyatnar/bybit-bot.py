@@ -138,6 +138,7 @@ def summary(report: Report) -> dict[str, Any]:
         "hasil_bersih_pct": round(report.return_pct, 4),
         "drawdown_pct": round(report.max_drawdown_pct, 4),
         "menang_pct": round(report.win_rate * 100, 2),
+        "batas_rugi_total_terlewati": report.total_loss_reached,
     }
 
 

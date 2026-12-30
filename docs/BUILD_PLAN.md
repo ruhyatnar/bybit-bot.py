@@ -32,7 +32,7 @@ ide sendiri. Laporan lengkap: `docs/FASE1.md`.
 - [x] Alat cek kebocoran data Freqtrade bersih (jalankan `bot backtest` dulu, supaya file konfigurasinya ada):
       `uv run freqtrade lookahead-analysis --config data/freqtrade.dryrun.json --strategy EmaCrossSpot` dan perintah
       yang sama dengan `recursive-analysis`. Tambahkan `--timerange`; lookahead butuh minimal 10 trade di
-      rentang itu. (Diperiksa ulang 30 Des 2026 dan **diperbaiki malam harinya**: `EmaCrossSpot` tanpa bias, 122 sinyal, setelah kill switch rugi-total tidak lagi diberlakukan di backtest. Sebelum perbaikan: `EmaCrossSpot` terdeteksi bias pada jalur kill switch di exit; `BreakoutSpot` tidak terdeteksi tetapi hanya 10 trade; lihat `docs/FASE1.md`. `LgbmSpot` baru pada data tiruan.)
+      rentang itu. (Diperiksa ulang 30 Des 2026 dan **diperbaiki malam harinya**: `EmaCrossSpot` tanpa bias, 122 sinyal, setelah kill switch rugi-total tidak lagi diberlakukan di backtest. `BreakoutSpot` juga tanpa bias dan kini 46 sinyal, bukan 10 (-0,45%, drawdown 4,29%). Sebelum perbaikan: `EmaCrossSpot` terdeteksi bias pada jalur kill switch di exit; `BreakoutSpot` tidak terdeteksi tetapi hanya 10 trade; lihat `docs/FASE1.md`. `LgbmSpot` baru pada data tiruan.)
 - [x] Bandingkan dengan beli lalu simpan, dan dengan `sell_tax_rate` 1% serta 0,21%: `uv run bot compare`
       (CSV dari `research/fetch_klines.py`).
 - Syarat lulus: semua tes hijau; backtest 2 tahun menghasilkan laporan (hasil, drawdown, jumlah trade,
@@ -113,7 +113,8 @@ Butir lama:
       baris sebelum 23 Nov 2025, yaitu data yang sudah terpakai riset, jadi bukan bukti apa pun: AUC walk-forward
       0,45 sampai 0,65 dan tidak ada fold yang untung setelah biaya. Bukti yang sah hanya log bayangan ke depan.
       Skor hanya terisi untuk BTC/USDT 1h; TrendSpot demo memakai pair dinamis, jadi sebagian besar entry tetap
-      `null`. `LgbmSpot` menolak model ini. Baru terisi di jurnal setelah bot di-restart.
+      `null`. `LgbmSpot` menolak model ini. Bot sudah direstart dengan model ini (30 Des 2026 19:21 WIB). Laporan: `uv run python research/shadow_report.py --mode demo`
+      (baca saja; menunggu entry BTC/USDT 1h dan minimal 30 trade tertutup).
 - ~~Bandingkan dengan FreqAI (`freqtrade[freqai]`) jika butuh latih ulang otomatis.~~ **Dicoret 30 Des 2026**
       (butuh RAM besar; lihat "Arah baru" di atas).
 - [x] Agen boleh mengusulkan keluarga strategi lain lewat alat backtest baru; tetap tanpa kunci Bybit, tanpa
@@ -149,7 +150,7 @@ Keputusan pemilik 30 Des 2026 (direkomendasikan rig, disetujui): protections den
 Sumber: `docs/FREQTRADE_FITUR.md` (72 fitur: 34 SUDAH, 7 SENGAJA TIDAK, 2 BELUM PERLU, 29 BELUM TIDAK PERLU, angka setelah protections dipasang). Tidak ada
 yang mengubah `config/bot.example.toml` atau validasi `bot_core.config` tanpa keputusan pemilik.
 
-- [x] **Prosedur tutup posisi manual saat bot mati** di `docs/OPERASI.md` ("Bot mati saat masih memegang posisi"). Keputusan: cukup, tanpa jadwal tambahan. Langkah `bot kill` saat bot berjalan diuji di VPS 30 Des 2026: tiga posisi demo ditutup `kill_switch` dalam sekitar 10 detik. Saat bot mati belum diuji.
+- [x] **Prosedur tutup posisi manual saat bot mati** di `docs/OPERASI.md` ("Bot mati saat masih memegang posisi"). Keputusan: cukup, tanpa jadwal tambahan. Langkah `bot kill` saat bot berjalan diuji di VPS 30 Des 2026: tiga posisi demo ditutup `kill_switch` dalam sekitar 10 detik. Saat bot mati: teruji di tes e2e dengan bursa tiruan (30 Des 2026, `docs/FASE1.md`); di demo sungguhan belum.
 - [ ] **Peringatan "posisi terbuka, bot mati"** di `bot_engine/watch.py`: bandingkan harga publik dengan stop tersimpan dan kirim Telegram. Hanya membaca, tidak menjual. Butuh Telegram terisi; ditunda. Alarm di dashboard (Ringkasan) sudah ada.
 - [x] **Protection `StoplossGuard`** (kunci entry setelah beberapa stop dalam lookback). Hanya menahan entry. Dipasang: 2 stop dalam 24 candle mengunci entry 12 candle (`src/bot_engine/protections.py`).
 - [x] **Protection `MaxDrawdown`** sebagai lapisan kedua di bawah `max_total_drawdown`. Harus lebih ketat dari batas yang ada, tidak boleh melonggarkan. Dipasang: drawdown 5% dalam 72 candle mengunci entry 24 candle.
