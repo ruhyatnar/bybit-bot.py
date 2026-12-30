@@ -211,3 +211,7 @@ Isi bagian "Catatan kejadian" setiap kali kondisi berubah (order, stop, restart,
   (keputusan terbuka nomor 7 selesai). Freqtrade langsung menutup `VVV/USDT` dengan `stop_loss` (terisi 08:55:54,
   rugi `-4.76 USDT` sebelum pajak, `-6,1%`). Rugi jauh melewati jarak stop karena harga turun saat bot mati: contoh
   nyata bahwa stop spot hanya berjalan selama bot hidup. Hitungan 4 minggu dimulai ulang dari sini.
+- 30 Des 2026, 09:05 WIB (`tencent-vps`): `bybit-bot` dan `bybit-bot-web` direstart untuk commit `35573a1`
+  (`max_open_positions = 3` di demo, `cancel_open_orders_on_exit`, pemeriksa order orphan). Freqtrade memakai
+  `max_open_trades: 3`; pemeriksaan orphan pertama ke Bybit Demo berhasil (7 pair, 0 orphan, tanpa error).
+  Posisi terbuka 0. `uv run pytest`: 317 lulus.
