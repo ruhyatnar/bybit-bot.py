@@ -1,6 +1,6 @@
 # Lanjutkan di sesi berikutnya
 
-Diperbarui 30 Des 2026 malam. Commit kode bot yang berjalan: `e450f6b` (perubahan sesudahnya hanya backtest offline dan tes) (sesudahnya hanya backtest offline dan tes). Commit dokumen terakhir: lihat `git log -1`.
+Diperbarui 30 Des 2026 malam. Commit kode bot yang berjalan: `e450f6b` (sesudahnya hanya backtest offline dan tes). Commit dokumen terakhir: lihat `git log -1`.
 Baca dokumen ini dulu, lalu `docs/BUILD_PLAN.md` (checklist) dan `docs/FASE1.md` (koreksi lookahead).
 
 ## Keadaan sekarang
