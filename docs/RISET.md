@@ -86,25 +86,28 @@ Status verifikasi:
   `ruff check`, dan `mypy` bersih.
 - Tanpa kuota: tanpa login, `bot-agent` keluar dengan kode 1 dan pesan petunjuk `claude auth login`. Error itu
   terpetakan sebagai `ModelAPIError`.
-- **Belum diuji:** panggilan nyata dengan login Pro. Belum diketahui apakah Claude Code menerima nama model
-  `claude-sonnet-5-5`.
+- **Uji nyata 30 Des 2026:** dengan login Pro, laporan keluar tanpa error, kode keluar tidak tercatat. Lihat langkah berikutnya poin 1.
+  Model `claude-sonnet-5-5` tampaknya diterima.
 
 Cara menjalankan (manual, sesekali):
 
 ```bash
 claude auth login
-uv run bot-agent user_data/BTCUSDT_1h.csv                       # claude-agent (default)
-uv run bot-agent user_data/BTCUSDT_1h.csv --provider anthropic  # API berbayar
+uv run bot-agent                                            # claude-agent, CSV default data/BTCUSDT_1h.csv
+uv run bot-agent data/BTCUSDT_1h.csv --provider anthropic   # API berbayar
 ```
 
-CSV contoh ada di `user_data/` (hasil `research/fetch_klines.py`). Argumen default di kode, `data/BTCUSDT_1h.csv`,
-belum punya file. Berikan path secara eksplisit.
+CSV dibuat oleh `research/fetch_klines.py` (default `data/BTCUSDT_1h.csv`), sama dengan `train_example.py`.
 
 Langkah berikutnya:
 
-1. Uji nyata satu kali dengan login Pro, setelah pemilik menyetujui pemakaian kuota. Catat hasil dan kode keluarnya
-   di sini.
-2. Ubah argumen default CSV di `src/bot_agent/agent.py` (beserta docstring) ke `user_data/`, bila pemilik setuju.
+1. Uji nyata satu kali dengan login Pro, setelah pemilik menyetujui pemakaian kuota. **Sudah dijalankan 30 Des 2026**
+   (`uv run bot-agent user_data/BTCUSDT_1h.csv`, login claude.ai Pro, Claude Code 2.1.358). Laporan lengkap keluar:
+   8 percobaan (batas `MAX_TRIALS`), semuanya rugi setelah biaya dan pajak (-2,25% sampai -10,16%). Kode keluar
+   **tidak tercatat**, sehingga poin ini belum ditandai selesai. Data yang dipakai sudah terpakai di Putaran 1,
+   jadi 8 hasil itu tidak dihitung sebagai bukti strategi.
+2. ~~Pindahkan argumen default CSV ke `user_data/`~~ — **dibatalkan pemilik 30 Des 2026.** Default tetap
+   `data/BTCUSDT_1h.csv`, sama dengan `fetch_klines.py` dan `train_example.py`; salinan di `user_data/` dihapus.
 3. Tinjauan `bot-agent` pada 80% data tertua (item di `docs/BUILD_PLAN.md`). Fase 3 tetap ditunda sampai minimal
    25 Jan 2027 (`docs/RISET_RIG.md`).
 
@@ -112,6 +115,12 @@ Langkah berikutnya:
 
 - Data sampai 28 Des 2026 sudah terpakai. Dua aturan lain yang lolos di atas tidak boleh "diuji akhir" di data yang sama.
   Ide baru dinilai dengan data setelah tanggal itu, misalnya lewat demo.
+- **Izin pemilik (30 Des 2026):** uji strategi pada pair USDT lain selain BTCUSDT diizinkan. Ketentuannya:
+  - Hasilnya adalah eksplorasi, bukan bukti. Rentang waktu pair lain sama dengan yang sudah terpakai, jadi tidak boleh
+    dipakai sebagai "uji akhir" atau sebagai bukti kelayakan strategi.
+  - Hipotesis dan parameter ditulis di sini sebelum dijalankan.
+  - Semua percobaan dicatat, termasuk yang rugi. Pemilihan "yang terbaik" dari banyak percobaan tidak dihitung sebagai hasil.
+  - Aturan untuk BTCUSDT di atas tidak berubah.
 - Sebagian periode uji akhir putaran 2 sudah terlihat di putaran 1, jadi uji itu tidak sepenuhnya buta.
 - Biaya bolak-balik 1,2% membuat strategi yang sering trading sulit bertahan.
 

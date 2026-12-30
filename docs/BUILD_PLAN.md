@@ -38,7 +38,8 @@ ide sendiri. Laporan lengkap: `docs/FASE1.md`.
 
 - [ ] `uv run bot run` di mode demo; periksa order pertama di halaman Demo Trading Bybit. (Berjalan di
       `tencent-vps`, host demo utama; order entry demo pertama `PUMP/USDT` terbuka 29 Des 2026 11:06 WIB dan
-      sudah terlihat di halaman Demo Trading Bybit. Tinggal selesaikan 4 minggu paling cepat 25 Jan 2027.)
+      sudah terlihat di halaman Demo Trading Bybit. **Bot dihentikan dan di-disable 29 Des 2026 22:43 WIB dengan
+      `VVV/USDT` terbuka; hitungan 4 minggu terputus.** Lihat `docs/DEMO_LOG.md`.)
 - [x] FreqUI dicoba lalu **dihapus**: `bot-web` dipilih sebagai satu-satunya dashboard (laba/rugi sudah setelah
       pajak; API Freqtrade bisa menjual paksa). Lihat riwayat di `docs/DEMO_LOG.md`.
 - [x] `bot-web`: login, 5 halaman hash routing (`Ringkasan`, `Trade`, `Pasar`, `Sinyal`, `Sistem`), tema bawaan

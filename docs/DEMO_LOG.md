@@ -32,7 +32,24 @@ Catatan sebelum mulai:
   "bot mode demo sepertinya sudah berjalan" karena proses lama belum selesai. Restart berhasil
   setelah proses lama berhenti. Layanan tidak perlu diperbaiki.
 
-## Keadaan terkini (29 Des 2026, 14:31 WIB)
+## Keadaan terkini (30 Des 2026, 08:10 WIB)
+
+**Bot demo berhenti sejak 29 Des 2026 22:43 WIB dengan 1 posisi terbuka.** Ketiga layanan `inactive` dan
+`disabled`. Hitungan 4 minggu terputus. Alasan (dari pemilik, 30 Des 2026): proses development pindah ke laptop
+lewat `git pull` dan `git push`.
+
+| | |
+| --- | --- |
+| Lokasi | VPS `tencent-vps`; boot terakhir 29 Des 2026 19:09 WIB (boot sebelumnya berakhir `crash`) |
+| Mode / strategi | `demo`, `TrendSpot` 1h, `pair_mode = "trending"` (8 pair terakhir: BTC, ETH, HYPE, ICNT, PUMP, SOL, VVV, XRP) |
+| Layanan | `bybit-bot` `failed` (status 130 karena SIGINT saat stop), `bybit-bot-web` dan `bybit-bot-watch` `inactive`; ketiganya `disabled` |
+| Posisi terbuka | `VVV/USDT`: beli `38.825`, jumlah `1.99`, stake `77.57 USDT`, stop `36.84`, dibuka 29 Des 2026 20:00 WIB. Harga publik 30 Des 08:09 WIB `35.945`, **di bawah stop**. Stop tidak berjalan karena bot mati (`stoploss_on_exchange: False`) |
+| Trade selesai | 2 (`kill_switch` -0,93 USDT, `stop_loss` -2,32 USDT; sebelum pajak) |
+| Laba/rugi | `-10.82 USDT` setelah biaya dan pajak (`bot status`, dari state terakhir 29 Des 22:43, termasuk VVV yang belum terealisasi) |
+| Kill switch | mati |
+| Jurnal | `signals.demo.jsonl` 3 baris, `pairs.demo.jsonl` 7 baris |
+
+## Keadaan sebelumnya (29 Des 2026, 14:31 WIB)
 
 | | |
 | --- | --- |
@@ -74,7 +91,12 @@ Catatan:
       `45.84 USDT` di `signals.demo.jsonl`, order beli terisi `13126.6` di `0.00349`, bersih `13113.4`).
 - [x] Stop terpasang dari harga terendah lilin sinyal (`stop_loss` `0.003153`, cocok dengan jurnal sinyal).
 - [x] Order `PUMP/USDT` terlihat di halaman Demo Trading Bybit (dikonfirmasi pemilik lewat web, 29 Des 2026).
-- [ ] Exit sinyal atau stop menutup posisi.
+- [x] Stop menutup posisi: trade 2 `PUMP/USDT` keluar `stop_loss` di `0.003423` (29 Des 2026 19:20 WIB).
+      Exit karena sinyal belum terjadi.
+- [x] Pulih sendiri setelah VPS crash dan boot ulang (29 Des 2026 19:09 WIB): layanan aktif sendiri, posisi PUMP
+      tetap dijaga, tanpa order ganda. Pulih dari putus koneksi (`RequestTimeout`, 17:38 sampai 19:05 WIB) juga terlihat.
+- [x] Peringatan detak jantung bekerja: `bot watch` menulis "tidak berdetak selama 64 menit, padahal ada posisi
+      terbuka" (18:41 WIB). Karena Telegram kosong, peringatan hanya masuk log.
 - [x] Laba/rugi setelah pajak tampil di `bot status` (`-1.02 USDT`) dan dashboard (diverifikasi E2E
       Playwright pada instans uji terisolasi `/tmp/bot-web-e2e`).
 - [x] Bot pulih setelah restart tanpa order ganda (restart `29 Des 2026 14:14:51 WIB` saat `PUMP/USDT`
@@ -101,6 +123,11 @@ Isi bagian "Catatan kejadian" setiap kali kondisi berubah (order, stop, restart,
    `RequestTimeout` ke `api-demo.bybit.com`. Jika jaringan COS tersambung ke Bybit (misalnya lewat WARP), bot itu
    bisa memakai kunci demo yang sama dengan VPS, padahal butir 1 melarangnya. Belum dinonaktifkan; menunggu
    keputusan pemilik.
+7. **Bot demo di VPS dihentikan dan di-disable 29 Des 2026 22:43 WIB** oleh pemilik karena development pindah ke
+   laptop (`git pull`/`git push`), dengan `VVV/USDT` masih terbuka. Masih terbuka: nyalakan lagi di VPS (stop VVV
+   akan langsung dijalankan) dan mulai ulang hitungan 4 minggu, atau tutup VVV manual di Bybit Demo. Laptop tetap
+   hanya untuk development; jangan menjalankan bot demo di sana selama kunci demonya sama. Pertimbangkan juga RAM VPS
+   (lihat kejadian 29 Des 17:38 sampai 19:09).
 
 ## Catatan kejadian
 
@@ -162,3 +189,20 @@ Isi bagian "Catatan kejadian" setiap kali kondisi berubah (order, stop, restart,
   dihentikan, tunggu state lebih tua dari satu menit, `uv run bot resume --yes`, lalu `bybit-bot` dinyalakan
   lagi. `killed: false`, batas rugi dihitung ulang dari keadaan sekarang (`pnl` `-1.38 USDT` jadi dasar baru).
   Tiga layanan `active`, heartbeat normal, whitelist 7 pair, posisi terbuka 0.
+- 29 Des 2026, 16:00 WIB (`tencent-vps`): trade 2 `PUMP/USDT` masuk di `0.003447` (`75149.2`, stake `259.04 USDT`,
+  stop `0.003423`). Stake besar karena jarak stop hanya 0,7%; risiko tetap sekitar 0,5% modal termasuk biaya dan pajak.
+- 29 Des 2026, 16:11 sampai 19:05 WIB (`tencent-vps`): error websocket Bybit berulang, lalu `Could not load markets`
+  dan `RequestTimeout` ke `api-demo.bybit.com`. Mulai sekitar 17:40, log tertulis 3 sampai 5 menit terlambat, tanda
+  sistem macet. 18:41 WIB: `bot watch` memperingatkan bot tidak berdetak 64 menit dengan PUMP terbuka.
+- 29 Des 2026, 19:09 WIB (`tencent-vps`): VPS boot ulang (`last -x`: boot sebelumnya berakhir `crash`). Penyebab
+  belum dipastikan; dugaan kuat kehabisan memori (RAM 1,9 GB), tetapi log OOM sistem tidak bisa dibaca user ini.
+  Ketiga layanan aktif sendiri.
+- 29 Des 2026, 19:20 WIB (`tencent-vps`): trade 2 `PUMP/USDT` ditutup `stop_loss` di `0.003423` (rugi `-2.32 USDT`
+  sebelum pajak). Tidak ada order ganda.
+- 29 Des 2026, 20:00 WIB (`tencent-vps`): trade 3 `VVV/USDT` masuk di `38.825` (`1.99`, stake `77.57 USDT`,
+  stop `36.84`).
+- 29 Des 2026, 22:43 WIB (`tencent-vps`): ketiga layanan dihentikan dan di-disable lewat `systemctl` dari sesi tmux
+  pemilik. Freqtrade memperingatkan "1 open trades active". Alasan (dikonfirmasi pemilik 30 Des 2026): development
+  pindah ke laptop lewat `git pull` dan `git push`.
+- 30 Des 2026, 08:10 WIB (`tencent-vps`): pemeriksaan progres oleh asisten. Bot masih mati; harga publik VVV
+  `35.945`, di bawah stop `36.84`. Bot tidak dinyalakan; menunggu keputusan pemilik (keputusan terbuka nomor 7).
