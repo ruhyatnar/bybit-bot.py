@@ -94,10 +94,27 @@ class TradingGuard:
     """RiskGuard + keadaan tersimpan + file KILL. Tidak mengimpor Freqtrade."""
 
     def __init__(
-        self, cfg: BotConfig, state_file: Path | None = None, kill_file: Path | None = None
+        self,
+        cfg: BotConfig,
+        state_file: Path | None = None,
+        kill_file: Path | None = None,
+        enforce_total_loss: bool = True,
     ) -> None:
+        """`enforce_total_loss=False` hanya untuk backtest (tanpa state_file dan kill_file).
+
+        Di backtest ekuitas awal guard adalah modal pada lilin pertama run, jadi kapan kill switch
+        menyala bergantung pada tanggal mulai. Batas rugi total lalu hanya dicatat; batas harian,
+        batas posisi, data basi, dan ekuitas tidak masuk akal tetap berlaku.
+        """
+        if not enforce_total_loss and (state_file or kill_file):
+            raise ConfigError(
+                "batas rugi total tidak boleh dilonggarkan di jalur trading (demo, dryrun, live)"
+            )
         self.cfg = cfg
         self.state_file, self.kill_file = state_file, kill_file
+        self.enforce_total_loss = enforce_total_loss
+        self.would_kill_at: datetime | None = None
+        """Waktu pertama batas rugi total terlewati saat tidak diberlakukan; None jika belum."""
         self.state = (load_state(state_file) if state_file else None) or BotState()
         self.risk = RiskGuard(cfg.risk, cfg.capital_usdt)
         self.risk.start_equity = cfg.capital_usdt + self.state.baseline_pnl
@@ -106,6 +123,7 @@ class TradingGuard:
         self.risk.day_start_equity = cfg.capital_usdt + self.state.day_start_pnl
         self.risk.day = date.fromisoformat(self.state.day) if self.state.day else None
         self.risk.killed = self.state.killed
+        self.risk.enforce_total_loss = enforce_total_loss
         self.ready = False
         """True hanya jika tick() terakhir berhasil."""
         self.reason = ""
@@ -127,6 +145,12 @@ class TradingGuard:
         if self.risk.killed and not was_killed:
             self.state.kill_reason = self.state.kill_reason or "batas rugi total tercapai"
             logger.critical("KILL SWITCH aktif: %s", self.state.kill_reason)
+        if self.risk.total_loss_reached and self.would_kill_at is None:
+            self.would_kill_at = now
+            logger.warning(
+                "Melewati batas rugi total pada %s; tidak diberlakukan karena bukan run trading",
+                now.isoformat(),
+            )
         s = self.state
         s.pnl, s.killed = pnl, self.risk.killed
         s.day = self.risk.day.isoformat() if self.risk.day else None

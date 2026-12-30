@@ -75,6 +75,7 @@ class GuardedSpotStrategy(IStrategy):
                 self.bot_cfg,
                 state_path(root, self.bot_cfg.mode) if trading else None,
                 kill_path(root) if trading else None,
+                enforce_total_loss=trading,
             )
         except Exception as e:
             raise OperationalException(str(e)) from e

@@ -30,6 +30,10 @@ class RiskGuard:
         self.day: date | None = None
         self.open_positions = 0
         self.killed = False
+        self.enforce_total_loss = True
+        """False hanya untuk backtest: batas rugi total dicatat, tidak mematikan bot."""
+        self.total_loss_reached = False
+        """True sejak batas rugi total terlewati tanpa diberlakukan; tidak kembali ke False."""
 
     def on_time(self, now: datetime, equity: float) -> None:
         """Catat ekuitas awal hari saat tanggal UTC berganti, lalu cek batas rugi total."""
@@ -44,12 +48,17 @@ class RiskGuard:
         self.killed = True
 
     def update_equity(self, equity: float) -> None:
-        """Nyalakan kill switch jika rugi total melewati batas atau ekuitas tidak masuk akal."""
-        if (
-            not math.isfinite(equity)
-            or (self.start_equity - equity) / self.start_equity >= self.cfg.max_total_drawdown
-        ):
+        """Nyalakan kill switch jika rugi total melewati batas atau ekuitas tidak masuk akal.
+
+        Ekuitas yang tidak masuk akal selalu mematikan, juga saat `enforce_total_loss` False.
+        """
+        if not math.isfinite(equity):
             self.killed = True
+        elif (self.start_equity - equity) / self.start_equity >= self.cfg.max_total_drawdown:
+            if self.enforce_total_loss:
+                self.killed = True
+            else:
+                self.total_loss_reached = True
 
     def position_size(self, equity: float, entry: float, stop: float) -> float:
         """Jumlah koin supaya rugi sampai stop = risk_per_trade x ekuitas.

@@ -25,6 +25,7 @@ from bot_core.config import (
     PairMode,
     load_config,
 )
+from bot_core.costs import break_even_return, round_trip_cost
 from bot_core.env import (
     KEY_VARS,
     config_path,
@@ -138,7 +139,8 @@ def cmd_compare(args: argparse.Namespace) -> int:
     print(f"{cfg.symbol} {cfg.timeframe}, {first} sampai {last}. {len(holdout)} lilin terakhir")
     print("(20%) tidak dipakai, supaya masih ada data yang jujur untuk uji akhir.\n")
     print(f"{'':<38}{'hasil':>10}{'drawdown':>11}{'trade':>7}{'menang':>8}")
-    for tax in (cfg.risk.sell_tax_rate, 0.0021):
+    taxes = (cfg.risk.sell_tax_rate, 0.0021)
+    for tax in taxes:
         risk = replace(cfg.risk, sell_tax_rate=tax)
         if breakout:
             own = backtest.run_breakout(
@@ -152,7 +154,15 @@ def cmd_compare(args: argparse.Namespace) -> int:
                 f"{label + f', pajak {tax:.2%}':<38}{r.return_pct:>+9.2f}%"
                 f"{r.max_drawdown_pct:>10.2f}%{r.trades:>7}{r.win_rate:>8.0%}"
             )
-    print("\nUkuran posisi strategi dibatasi aturan risiko, sedangkan beli lalu simpan memakai")
+    costs = (replace(cfg.risk, sell_tax_rate=tax) for tax in taxes)
+    print(
+        "\nBiaya bolak-balik / harga naik impas per trade: "
+        + "; ".join(
+            f"pajak {r.sell_tax_rate:.2%} {round_trip_cost(r):.2%} / {break_even_return(r):.2%}"
+            for r in costs
+        )
+    )
+    print("Ukuran posisi strategi dibatasi aturan risiko, sedangkan beli lalu simpan memakai")
     print("seluruh modal. Bandingkan juga drawdown-nya. Hasil masa lalu tidak menjamin hasil")
     print("berikutnya.")
     return 0

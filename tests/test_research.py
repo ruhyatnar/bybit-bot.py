@@ -1,6 +1,9 @@
 from __future__ import annotations
 
 import json
+from datetime import UTC, datetime
+from types import SimpleNamespace
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -12,6 +15,7 @@ from bot_core.backtest import split_holdout
 from bot_core.config import ConfigError, parse_config
 from bot_core.features import FEATURES, HORIZON
 from bot_core.model import ModelInfo, SignalModel, save_model
+from bot_engine.strategy import GuardedSpotStrategy
 from fake_bybit import FakeBybit
 from helpers import EXAMPLE, HOUR, random_walk
 
@@ -123,6 +127,8 @@ def test_saved_model_gives_the_same_probability(model_file):
         {"timeframe": "4h"},
         {"threshold": 0},
         {"threshold": float("nan")},
+        {"shadow_only": "ya"},
+        {"shadow_only": 1},
     ],
 )
 def test_mismatched_model_is_refused(model_file, change):
@@ -130,6 +136,48 @@ def test_mismatched_model_is_refused(model_file, change):
     meta.write_text(json.dumps(json.loads(meta.read_text()) | change))
     with pytest.raises(ConfigError, match="ditolak"):
         SignalModel(model_file, CFG)
+
+
+def test_shadow_only_flag_roundtrips_and_old_models_default_to_false(model_file):
+    meta = model_file.with_suffix(".json")
+    data = json.loads(meta.read_text())
+    assert data["shadow_only"] is False
+    assert SignalModel(model_file, CFG).info.shadow_only is False
+    meta.write_text(json.dumps(data | {"shadow_only": True}))
+    assert SignalModel(model_file, CFG).info.shadow_only is True
+    del data["shadow_only"]  # model lama, dibuat sebelum bidang ini ada
+    meta.write_text(json.dumps(data))
+    assert SignalModel(model_file, CFG).info.shadow_only is False
+
+
+def test_shadow_score_follows_symbol_and_timeframe_and_accepts_shadow_only_model(model_file):
+    meta = model_file.with_suffix(".json")
+    meta.write_text(json.dumps(json.loads(meta.read_text()) | {"shadow_only": True}))
+    candles = learnable()
+    model = SignalModel(model_file, CFG)
+    stub: Any = SimpleNamespace(_shadow_model=model, timeframe="1h")
+    score = GuardedSpotStrategy._shadow_score(stub, "BTC/USDT", candles)
+    assert score == pytest.approx(float(model.probability(candles).iloc[-1]))
+    assert GuardedSpotStrategy._shadow_score(stub, "ETH/USDT", candles) is None
+    stub.timeframe = "4h"
+    assert GuardedSpotStrategy._shadow_score(stub, "BTC/USDT", candles) is None
+
+
+def test_shadow_training_never_sees_candles_from_the_cutoff():
+    cutoff = datetime(2025, 11, 23, tzinfo=UTC)
+    cut_ms = int(cutoff.timestamp() * 1000)
+    n, cut_at = 3000, 2000
+    df = t.synthetic(n).assign(ts=cut_ms + (np.arange(n) - cut_at) * HOUR)
+    changed = df.copy()
+    changed.loc[cut_at:, ["open", "high", "low", "close"]] *= 5
+    a, last_a, train = t.train_shadow(df, COST, cutoff)
+    b, last_b, _ = t.train_shadow(changed, COST, cutoff)
+    assert last_a == last_b == cut_ms - HOUR
+    assert len(train) == cut_at - t.WARMUP - HORIZON
+    x = t.add_features(df.iloc[:cut_at])[FEATURES].dropna()
+    np.testing.assert_allclose(a.predict_proba(x)[:, 1], b.predict_proba(x)[:, 1])
+    with pytest.raises(t.ResearchError, match="baris latih"):
+        t.train_shadow(df.iloc[:300], COST, cutoff)
 
 
 def test_missing_or_broken_model_is_refused(model_file):

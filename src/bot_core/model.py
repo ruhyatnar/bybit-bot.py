@@ -28,6 +28,8 @@ class ModelInfo:
     """Beli hanya jika peluang dari model di atas angka ini."""
     trained_until: int
     """Waktu buka lilin terakhir yang dipakai melatih, termasuk labelnya (milidetik UTC)."""
+    shadow_only: bool = False
+    """True = hanya untuk skor bayangan, bukan untuk trading, jadi `LgbmSpot` menolaknya."""
 
 
 def model_path(root: Path) -> Path:
@@ -48,7 +50,9 @@ class SignalModel:
         except ImportError as e:
             raise ConfigError("LightGBM belum terpasang; jalankan `uv sync --group lab`") from e
         try:
-            raw = json.loads(path.with_suffix(".json").read_text(encoding="utf-8"))
+            raw = {"shadow_only": False} | json.loads(
+                path.with_suffix(".json").read_text(encoding="utf-8")
+            )
             self.info = ModelInfo(**{f.name: raw[f.name] for f in fields(ModelInfo)})
             self._booster = lgb.Booster(model_file=path)
             names = self._booster.feature_name()
@@ -64,6 +68,8 @@ class SignalModel:
             )
         if not (math.isfinite(info.threshold) and 0 < info.threshold < 1):
             raise ConfigError("model ditolak: ambang harus di antara 0 dan 1")
+        if not isinstance(info.shadow_only, bool):
+            raise ConfigError("model ditolak: shadow_only harus true atau false")
 
     def probability(self, df: pd.DataFrame) -> pd.Series:
         """Peluang naik per lilin; kosong (NaN) jika fiturnya belum lengkap."""

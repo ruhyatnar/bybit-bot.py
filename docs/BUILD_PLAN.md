@@ -85,8 +85,11 @@ data baru. Butir yang belum dicentang di bawah diganti atau didahului oleh renca
 - [x] **Perbaiki batas data agen sebelum dipakai lagi.** Selesai 30 Des 2026: batas sekarang 23 Nov 2025 00:00 UTC
       (`split_by_date`, `HOLDOUT_START`), bukan jumlah baris. Agen hanya dipakai untuk mengusulkan hipotesis yang dicatat
       sebelum data baru masuk, bukan menguji di data lama (`docs/TINJAUAN_BOT_AGENT.md`).
-- [ ] **Fokus jarang trading.** Biaya bolak-balik sekitar 1,2% (biaya + pajak) membuat strategi 1 jam sulit bertahan.
-      Utamakan 4 jam atau harian. Pastikan tarif pajak (1% luar negeri vs 0,21% platform berizin) ke konsultan pajak.
+- [x] **Fokus jarang trading.** Selesai 30 Des 2026: biaya bolak-balik 1,2% (biaya + pajak 1%) dan impas 1,213% dihitung
+      oleh `bot_core.costs` (`round_trip_cost`, `break_even_return`), ditampilkan `bot compare`, dan dibandingkan per
+      strategi di bagian "Biaya bolak-balik dan pajak" di `docs/RISET.md`. Semua kandidat uji maju memakai 4 jam atau
+      harian. Semula butir ini meminta tarif pajak dipastikan ke konsultan; keputusan pemilik 30 Des 2026 menggantikannya:
+      perencanaan 1%, 0,21% hanya sensitivitas, tanpa menunggu konsultan, tarif sebenarnya tanggung jawab pemilik.
 - Skor bayangan LightGBM tetap opsional dengan prioritas rendah. Perbandingan FreqAI **dicoret**: butuh RAM besar
       dan belum ada keunggulan yang perlu dilatih ulang otomatis.
 
@@ -103,9 +106,14 @@ Butir lama:
       lewat `--provider anthropic`. Tes offline lulus; uji nyata dengan login 30 Des 2026 menghasilkan laporan, kode
       keluar tidak tercatat (`docs/RISET.md`).
 - [ ] Tinjauan `bot-agent` pada 80% data tertua tanpa kunci Bybit (langkah berikutnya).
-- [ ] Skor LightGBM mode bayangan di tiap keputusan, tanpa pernah memblokir (kolom `shadow_p_up` sudah ada
-      dan tetap `null` selama `models/lgbm.txt` belum ada; Fase 3 ditunda sementara).
-- [ ] Bandingkan dengan FreqAI (`freqtrade[freqai]`) jika butuh latih ulang otomatis.
+- [ ] Skor LightGBM mode bayangan di tiap keputusan, tanpa pernah memblokir. Kode dan kolom `shadow_p_up` sudah ada.
+      Model `models/lgbm.txt` (BTCUSDT 1h, `shadow_only`, parameter bawaan tanpa Optuna) dilatih 30 Des 2026 dari 7709
+      baris sebelum 23 Nov 2025, yaitu data yang sudah terpakai riset, jadi bukan bukti apa pun: AUC walk-forward
+      0,45 sampai 0,65 dan tidak ada fold yang untung setelah biaya. Bukti yang sah hanya log bayangan ke depan.
+      Skor hanya terisi untuk BTC/USDT 1h; TrendSpot demo memakai pair dinamis, jadi sebagian besar entry tetap
+      `null`. `LgbmSpot` menolak model ini. Baru terisi di jurnal setelah bot di-restart.
+- ~~Bandingkan dengan FreqAI (`freqtrade[freqai]`) jika butuh latih ulang otomatis.~~ **Dicoret 30 Des 2026**
+      (butuh RAM besar; lihat "Arah baru" di atas).
 - [x] Agen boleh mengusulkan keluarga strategi lain lewat alat backtest baru; tetap tanpa kunci Bybit, tanpa
       menulis file strategi, dan tanpa melihat data uji akhir.
 - Syarat lulus: setiap strategi temuan kembali ke Fase 1 dan 2 (backtest + 4 minggu demo) sebelum boleh live.

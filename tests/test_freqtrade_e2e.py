@@ -470,6 +470,14 @@ def test_lgbm_refuses_wrong_model_and_never_trades_on_training_data(root):
         assert fake.orders == []
 
 
+def test_lgbm_refuses_shadow_only_model(root):
+    with FakeBybit(candles_ending_in_buy_signal(now_ms())) as fake:
+        install_model(root, trained_until=0, shadow_only=True)
+        with pytest.raises(OperationalException, match="shadow_only"):
+            start_bot(root, fake, parse_config(LGBM))
+        assert fake.orders == []
+
+
 def test_backtest_counts_fee_and_sell_tax(root):
     df = random_walk(4000)
     data = df.rename(columns={"ts": "date"}).assign(
@@ -635,12 +643,15 @@ def test_random_backtest_trades_the_signals_from_bot_core(root):
         backtest = Backtesting(config)
         backtest.start()
         trades = backtest.all_bt_content["RandomSpot"]["results"]
+        guard = backtest.strategy.guard
     expected = add_random_signals(df, cfg.strategy)
     expected.index = data["date"]
     step = pd.Timedelta(hours=1)
-    # Trade acak kalah oleh biaya dan pajak, jadi pengaman menghentikannya di batas rugi total.
+    # Trade acak kalah oleh biaya dan pajak sampai batas rugi total terlewati. Di backtest batas itu
+    # hanya dicatat, jadi run berjalan sampai lilin terakhir tanpa exit kill_switch.
     assert len(trades) > 10
-    assert trades["exit_reason"].iloc[-1] == "kill_switch"
+    assert guard.would_kill_at is not None and not guard.killed
+    assert "kill_switch" not in set(trades["exit_reason"])
     assert all(expected.loc[t - step, "cross_up"] for t in trades["open_date"])
     by_signal = trades[trades["exit_reason"] == "exit_signal"]
     assert len(by_signal) > 0

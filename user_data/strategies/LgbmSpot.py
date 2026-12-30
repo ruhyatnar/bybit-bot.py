@@ -25,6 +25,11 @@ class LgbmSpot(GuardedSpotStrategy):
             self.model = SignalModel(model_path(self.project_root), self.bot_cfg)
         except ConfigError as e:
             raise OperationalException(str(e)) from e
+        if self.model.info.shadow_only:
+            raise OperationalException(
+                "model ditolak: ditandai shadow_only (hanya untuk skor bayangan karena tidak lulus "
+                "uji akhir yang untung); LgbmSpot tidak boleh memakainya untuk trading"
+            )
         self.startup_candle_count = max(self.startup_candle_count, WARMUP)
 
     def populate_indicators(self, dataframe: DataFrame, metadata: dict) -> DataFrame:

@@ -238,3 +238,55 @@ Catatan: jika `config/bot.toml` sendiri memakai `pair_mode = "static"`, langkah 
 730 hari terakhir (`--days`), jadi `--timerange` yang diteruskan setelah `--` harus dipakai (opsi terakhir yang menang).
 Backtest ini menjalankan **gabungan** semua pair sepanjang seluruh periode, bukan hanya pada hari masing-masing pair masuk daftar trending, jadi hasilnya adalah
 pendekatan untuk pembanding — bukan putaran ulang persis dari filter dinamis.
+
+## Biaya bolak-balik dan pajak
+
+Keputusan pemilik (30 Des 2026):
+
+- Perencanaan dan semua angka resmi memakai `sell_tax_rate` **1%** (PPh final platform luar negeri). Tarif **0,21%**
+  (platform berizin) hanya sensitivitas; `bot compare` menampilkan keduanya.
+- Tidak menunggu konsultan pajak. Tarif yang sebenarnya berlaku dan penyetorannya tanggung jawab pemilik; kode hanya
+  menghitung biaya sesuai angka di `config/bot.toml`.
+
+Rumus ada di `src/bot_core/costs.py` dan memakai `buy_cost` / `sell_proceeds` yang sama dengan backtest. Biaya
+bolak-balik adalah fraksi dari nilai beli untuk satu kali beli lalu jual di harga yang sama: `2 x fee + pajak`.
+Impas adalah kenaikan harga yang membuat trade bersih nol: `biaya bolak-balik / (1 - fee - pajak)`.
+
+Biaya 0,1% per order (`fee_rate`):
+
+| Pajak jual | Biaya bolak-balik | Impas (kenaikan harga) |
+| --- | --- | --- |
+| 1% (perencanaan) | 1,200% | 1,213% |
+| 0,21% (sensitivitas) | 0,410% | 0,411% |
+
+### Bobot biaya per tahun
+
+Bobot = trade per tahun x biaya bolak-balik, dengan tiap trade diukur dari nilai belinya sendiri. Ini bukan persen
+modal: posisi sungguhan jauh lebih kecil dari modal (rata-rata 55 sampai 60 USDT dari 1.000 untuk `BreakoutSpot`,
+`docs/FASE1.md`). Gunanya membandingkan beratnya beban biaya antarstrategi; bukan perkiraan hasil. Hanya jumlah trade
+yang sudah tercatat di dokumen yang dipakai, tidak ada evaluasi baru.
+
+Baris 1 sampai 3 memakai tabel Putaran 2 (7 Jul 2021 sampai 22 Nov 2025 = 1.599 hari = 4,38 tahun; jumlah trade
+dianggap total empat blok):
+
+| Strategi | Trade tercatat | Trade per tahun | Bobot, pajak 1% | Bobot, pajak 0,21% |
+| --- | --- | --- | --- | --- |
+| EMA 20/100, 4 jam | 49 | 11,2 | 13,4% | 4,6% |
+| Breakout harian 20/10 | 25 | 5,7 | 6,8% | 2,3% |
+| `BreakoutSpot` 4 jam, 100/50 | 30 (31 di `bot compare`) | 6,8 | 8,2% | 2,8% |
+| `EmaCrossSpot` 1 jam, 4 pair | 147 (varian `EmaFixedSpot`, sinyal sama) | 308 total, 77 per pair | 370% total, 92,5% per pair | 126% total, 31,6% per pair |
+| `TrendSpot` 1 jam | belum tercatat | belum tercatat | belum tercatat | belum tercatat |
+
+Catatan:
+
+- `EmaCrossSpot`: 147 trade di BTC, ETH, SOL, XRP pada 1 Jun sampai 22 Nov 2025 (174 hari = 0,477 tahun), dari tabel
+  varian di `docs/FASE1.md`. Varian itu dipilih karena tanpa kill switch, jadi jumlahnya tidak terpotong; versi asli
+  mencatat 118 trade (kill switch aktif). Dua angka lain di dokumen (108 trade dalam 2 tahun, 42 trade dalam 2 tahun)
+  terpotong kill switch, sehingga tidak dipakai untuk laju tahunan.
+- `BreakoutSpot` di 4 pair pada rentang yang sama: 10 trade, sekitar 5,2 per pair per tahun; searah dengan baris 3.
+- `TrendSpot`: tidak ada backtest dengan jumlah trade di dokumen mana pun. Catatan demo hanya memuat beberapa trade di
+  hari-hari awal dengan pair berganti-ganti, itu bukan laju tahunan. Isi setelah ada data demo atau uji maju.
+- Beban biaya aturan 1 jam sekitar 7 kali lebih berat per pair (92,5% lawan 13,4% untuk EMA 20/100 4 jam) dan sekitar
+  28 kali untuk total 4 pair. Rentang waktunya berbeda, jadi ini gambaran urutan besar, bukan ukuran tepat. Arahnya
+  sejalan dengan butir Fase 3 "Fokus jarang trading" di `docs/BUILD_PLAN.md`. Kenaikan harga kotor rata-rata per
+  trade harus melewati impas, yaitu 1,213% pada pajak 1%.

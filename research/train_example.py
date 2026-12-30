@@ -2,9 +2,13 @@
 
     uv run python research/train_example.py --csv data/BTCUSDT_1h.csv           # cari parameter
     uv run python research/train_example.py --csv data/BTCUSDT_1h.csv --final   # uji akhir, sekali
+    uv run python research/train_example.py --csv data/BTCUSDT_1h.csv --shadow  # model bayangan
 
 Semua percobaan dicatat di data/riset.sqlite, paling banyak 50 per studi, juga jika dijalankan
 berkali-kali. 20% data terakhir terkunci sampai `--final`, dan `--final` hanya bisa sekali.
+`--shadow` melatih model hanya untuk skor bayangan (shadow_only): parameter bawaan, tanpa Optuna dan
+tanpa studi, dari lilin sebelum awal uji akhir proyek. Data itu sudah terpakai riset, jadi bukti
+yang sah hanya log bayangan ke depan.
 Tanpa --csv, skrip memakai data acak buatan untuk menguji alur, dan tidak menyimpan apa pun.
 Hasil bagus di sini bukan bukti strategi untung; lanjutkan ke `bot backtest` dan demo.
 """
@@ -13,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any
 
 import lightgbm as lgb
@@ -21,7 +26,7 @@ import optuna
 import pandas as pd
 from sklearn.metrics import roc_auc_score
 
-from bot_core.backtest import read_csv, split_holdout
+from bot_core.backtest import read_csv, split_by_date, split_holdout
 from bot_core.config import TIMEFRAME_SECONDS, BotConfig, RiskConfig, load_config
 from bot_core.env import project_root
 from bot_core.features import FEATURES, HORIZON, WARMUP, add_features
@@ -30,6 +35,7 @@ from bot_core.model import ModelInfo, model_path, save_model
 EMBARGO = HORIZON  # jeda antara data latih dan uji supaya label tidak bocor
 MAX_TRIALS = 50
 MIN_TRADES = 30  # di bawah ini hasilnya terlalu bergantung pada kebetulan
+MIN_SHADOW_ROWS = 1000
 DEFAULTS: dict[str, Any] = {
     "n_estimators": 200, "learning_rate": 0.03, "num_leaves": 15, "min_child_samples": 50,
     "threshold": 0.55,
@@ -178,6 +184,23 @@ def final_test(
     return model, score, last_seen
 
 
+def train_shadow(
+    candles: pd.DataFrame, cost: float, cutoff: datetime
+) -> tuple[lgb.LGBMClassifier, int, pd.DataFrame]:
+    """Latih model bayangan dari lilin sebelum `cutoff`, memakai parameter bawaan tanpa Optuna.
+
+    Tidak ada parameter yang dipilih dari data. Hasil: model, waktu buka lilin terakhir yang
+    terlihat (untuk `trained_until`), dan baris latih berlabel.
+    """
+    visible, _ = split_by_date(candles, cutoff)
+    train = add_label(add_features(visible), cost)
+    if len(train) < MIN_SHADOW_ROWS:
+        raise ResearchError(
+            f"hanya {len(train)} baris latih sebelum {cutoff:%Y-%m-%d}; butuh {MIN_SHADOW_ROWS}"
+        )
+    return fit(train, DEFAULTS), int(visible["ts"].iloc[-1]), train
+
+
 def check_timeframe(candles: pd.DataFrame, cfg: BotConfig) -> None:
     step = int(candles["ts"].diff().mode().iloc[0]) // 1000
     if step != TIMEFRAME_SECONDS[cfg.timeframe]:
@@ -195,6 +218,9 @@ def main() -> int:
     ap.add_argument("--trials", type=int, default=MAX_TRIALS, help=f"paling banyak {MAX_TRIALS}")
     ap.add_argument("--study", help="nama studi; bawaan dari pasar dan timeframe")
     ap.add_argument("--final", action="store_true", help="uji akhir sekali, lalu simpan model")
+    ap.add_argument(
+        "--shadow", action="store_true", help="model bayangan (shadow_only), tanpa studi"
+    )
     a = ap.parse_args()
     own = root / "config" / "bot.toml"
     cfg = load_config(own if own.exists() else root / "config" / "bot.example.toml")
@@ -202,11 +228,28 @@ def main() -> int:
     optuna.logging.set_verbosity(optuna.logging.WARNING)
 
     try:
-        if a.final and not a.csv:
-            raise ResearchError("--final butuh --csv")
+        if (a.final or a.shadow) and not a.csv:
+            raise ResearchError("--final dan --shadow butuh --csv")
+        if a.final and a.shadow:
+            raise ResearchError("--final dan --shadow tidak bisa digabung")
         candles = read_csv(a.csv) if a.csv else synthetic()
         if a.csv:
             check_timeframe(candles, cfg)
+        if a.shadow:
+            from bot_agent.agent import HOLDOUT_START  # ditunda: agen menarik pydantic_ai
+
+            model, last_seen, train = train_shadow(candles, cost, HOLDOUT_START)
+            until = pd.Timestamp(last_seen, unit="ms", tz="UTC")
+            print(f"Model bayangan: {len(train)} baris latih, sampai {until:%Y-%m-%d %H:%M} UTC.")
+            for s in walk_forward(train, cost):
+                print(f"  fold: {describe(s)}")
+            threshold = DEFAULTS["threshold"]
+            info = ModelInfo(
+                FEATURES, HORIZON, cfg.symbol, cfg.timeframe, threshold, last_seen, shadow_only=True
+            )
+            save_model(model.booster_, info, model_path(root))
+            print(f"Model: {model_path(root)} (shadow_only: LgbmSpot menolaknya).")
+            return 0
         visible, holdout = split_holdout(candles)
         name = a.study or f"lgbm-{cfg.symbol}-{cfg.timeframe}"
         storage = f"sqlite:///{(root / 'data' / 'riset.sqlite').as_posix()}" if a.csv else None
