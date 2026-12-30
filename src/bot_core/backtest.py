@@ -7,7 +7,7 @@ Setiap penjualan dipotong biaya dan pajak penjualan (`sell_tax_rate`).
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pandas as pd
@@ -45,6 +45,18 @@ def split_holdout(df: pd.DataFrame, holdout: float = 0.2) -> tuple[pd.DataFrame,
     """Pisahkan data terakhir sebagai data uji akhir. Agen dan tuning tidak boleh melihatnya."""
     cut = int(len(df) * (1 - holdout))
     return df.iloc[:cut].reset_index(drop=True), df.iloc[cut:].reset_index(drop=True)
+
+
+def split_by_date(df: pd.DataFrame, cutoff: datetime) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Pisahkan menurut waktu buka lilin: sebelum `cutoff` ke kiri, sisanya ke kanan.
+
+    `cutoff` harus timezone-aware UTC. Kolom `ts` berisi milidetik UTC.
+    """
+    if cutoff.tzinfo is None or cutoff.utcoffset() != timedelta(0):
+        raise ValueError("cutoff harus timezone-aware UTC")
+    cutoff_ms = int(cutoff.timestamp() * 1000)
+    mask = df["ts"] < cutoff_ms
+    return df[mask].reset_index(drop=True), df[~mask].reset_index(drop=True)
 
 
 def run_ema_cross(

@@ -1,0 +1,229 @@
+/* Tata letak kartu tabel untuk layar sempit */
+@media (max-width: 639px) {
+  .login { margin: 8vh 1rem 2rem; }
+  #trades thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  #trades, #trades :is(tbody, tr, td) { display: block; }
+  #trades tr {
+    padding: 0.75rem 0;
+    border-bottom: 1px solid var(--line);
+  }
+  #trades td {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.2rem 0;
+    border: 0;
+    text-align: right;
+  }
+  #trades td::before {
+    content: attr(data-label);
+    color: var(--muted);
+    font-family: var(--font-sans);
+    font-weight: 400;
+    text-align: left;
+  }
+}
+
+@media (max-width: 767px) {
+  .responsive-cards thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .responsive-cards, .responsive-cards :is(tbody, tr, td) { display: block; }
+  .responsive-cards tr {
+    padding: 0.75rem 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .responsive-cards td {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 1rem;
+    padding: 0.2rem 0;
+    border: 0;
+    text-align: right;
+  }
+  .responsive-cards td::before {
+    content: attr(data-label);
+    color: var(--muted);
+    font-family: var(--font-sans);
+    font-weight: 400;
+    text-align: left;
+    flex: 0 0 auto;
+  }
+}
+
+/* Tablet / ponsel lebar (640px+) */
+@media (min-width: 640px) {
+  .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .state {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 1.5rem;
+    padding: 1.25rem 1.35rem;
+  }
+  .kill { width: 15.5rem; }
+  .chart { height: 340px; }
+  .system-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* Desktop shell: sidebar kiri + topbar satu baris (768px+) */
+@media (min-width: 768px) {
+  .shell {
+    display: grid;
+    grid-template-columns: var(--sidebar-w) minmax(0, 1fr);
+  }
+
+  .sidebar {
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    background: var(--surface);
+    border-right: 1px solid var(--line);
+    padding: 1rem 0.75rem;
+    overflow-y: auto;
+  }
+
+  .sidebar-brand {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    padding: 0.25rem 0.5rem 1rem;
+    border-bottom: 1px solid var(--line);
+    margin-bottom: 0.75rem;
+  }
+  .brand-link { font-size: 1.0625rem; }
+
+  .app-nav {
+    position: static;
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    padding: 0;
+    background: transparent;
+    border-top: 0;
+  }
+  .app-nav a {
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: 0.65rem;
+    min-height: 44px;
+    padding: 0.55rem 0.75rem;
+    font-size: 0.9375rem;
+    border-radius: var(--radius-md);
+  }
+  .app-nav a[aria-current="page"]::before {
+    top: 0.45rem;
+    bottom: 0.45rem;
+    left: 0;
+    right: auto;
+    width: 3px;
+    height: auto;
+    border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  }
+
+  .sidebar-foot {
+    display: block;
+    margin-top: auto;
+    padding: 0.875rem 0.5rem 0.25rem;
+    border-top: 1px solid var(--line);
+  }
+
+  .mobile-brand { display: none; }
+  .page-label { display: inline; font-size: 1rem; }
+
+  .topbar {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.6rem 1.25rem;
+  }
+  .topbar-main {
+    min-height: 0;
+    padding-right: 0;
+  }
+  .topbar-side {
+    justify-content: flex-end;
+    gap: 0.75rem;
+  }
+  .topbar-actions {
+    position: static;
+  }
+
+  main {
+    padding: 1.25rem 1.25rem 3rem;
+  }
+  .panel { padding: 1.25rem; }
+  .chart { height: 360px; }
+}
+
+/* Desktop menengah ke atas (1000px+) */
+@media (min-width: 1000px) {
+  :root { --sidebar-w: 14.5rem; }
+  .topbar { padding: 0.65rem 1.75rem; }
+  .topbar-market { display: inline; }
+  .icon-btn { padding: 0.45rem 0.8rem; }
+  .icon-btn .btn-label { display: inline; font-size: 0.875rem; }
+  main { padding: 1.5rem 1.75rem 3.5rem; }
+  .chart { height: 400px; }
+}
+
+/* Desktop lebar (1180px+): 4 KPI sejajar dan posisi terbuka di samping grafik */
+@media (min-width: 1180px) {
+  .kpi-grid {
+    grid-template-columns: 1.25fr 1fr 1fr 0.95fr;
+  }
+  .trade-kpis {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .split.price {
+    grid-template-columns: minmax(0, 1fr) 20rem;
+    align-items: start;
+  }
+}
+
+/* Gerak halus: hanya saat pengguna tidak mengaktifkan reduced-motion */
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes view-enter {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  @keyframes flash-up {
+    0% { background-color: var(--up-soft); border-color: var(--up); }
+    100% { background-color: var(--surface); border-color: var(--line); }
+  }
+  @keyframes flash-down {
+    0% { background-color: var(--down-soft); border-color: var(--down); }
+    100% { background-color: var(--surface); border-color: var(--line); }
+  }
+  .view:not([hidden]) {
+    animation: view-enter 180ms ease-out;
+  }
+  .pnl-card.flash-up {
+    animation: flash-up 700ms ease-out;
+  }
+  .pnl-card.flash-down {
+    animation: flash-down 700ms ease-out;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  button,
+  .app-nav a,
+  .pnl-card,
+  .scale .used {
+    transition: none;
+  }
+}

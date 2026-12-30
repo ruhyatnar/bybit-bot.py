@@ -1,7 +1,7 @@
 """Agen riset strategi dengan Pydantic AI. Agen HANYA bisa menjalankan backtest di data lokal.
 
 Tidak punya kunci Bybit, tidak bisa mengubah aturan risiko, dan tidak bisa menyalakan strategi.
-Jumlah percobaan dibatasi di kode, dan 20% data terakhir tidak pernah dilihatnya.
+Jumlah percobaan dibatasi di kode, dan data sejak 23 Nov 2025 (uji akhir) tidak pernah dilihatnya.
 
 Jalankan: uv run bot-agent data/BTCUSDT_1h.csv   (memakai login Claude Pro lewat claude-agent;
 `--provider anthropic` memakai API berbayar).
@@ -16,6 +16,7 @@ import os
 import sys
 import tempfile
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pandas as pd
@@ -32,6 +33,9 @@ DEFAULT_PROVIDER = "claude-agent"
 SECRET_PREFIXES = ("BYBIT_", "TELEGRAM_", "WEB_", "FREQUI_")
 DEFAULT_MODEL = "claude-sonnet-5-5"
 MAX_TRIALS = 8
+# Awal uji akhir proyek (docs/RISET.md: 23 Nov 2025 sampai 28 Des 2026). Agen hanya melihat
+# lilin dengan waktu buka sebelum batas ini.
+HOLDOUT_START = datetime(2025, 11, 23, tzinfo=UTC)
 LIMITS = UsageLimits(request_limit=MAX_TRIALS + 4)
 
 INSTRUCTIONS = f"""\
@@ -105,8 +109,12 @@ def run_breakout_backtest(ctx: RunContext[Lab], entry: int, exit_: int) -> str:
 
 
 def make_lab(candles: pd.DataFrame, cfg: BotConfig) -> Lab:
-    """Potong 20% data terakhir sebelum agen dibuat."""
-    visible, _ = backtest.split_holdout(candles)
+    """Buang lilin sejak HOLDOUT_START sebelum agen dibuat."""
+    visible, _ = backtest.split_by_date(candles, HOLDOUT_START)
+    if visible.empty:
+        raise ValueError(
+            f"tidak ada lilin sebelum {HOLDOUT_START:%Y-%m-%d %H:%M} UTC; data tidak dipakai"
+        )
     return Lab(visible, cfg)
 
 

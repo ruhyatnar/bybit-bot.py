@@ -1,0 +1,354 @@
+/* Ringkasan: kalimat keadaan + kill switch */
+.state {
+  display: grid;
+  gap: 1rem;
+  padding: 1.125rem 1rem;
+}
+.state h1 {
+  font-size: clamp(1.45rem, 1.2rem + 1.35vw, 2.15rem);
+  line-height: 1.2;
+  text-wrap: balance;
+}
+.state p { margin-top: 0.45rem; max-width: 66ch; }
+.state.alarm {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: var(--on-danger);
+}
+.state.alarm .muted,
+.state.alarm #detail,
+.state.alarm #kill-note {
+  color: var(--on-danger);
+}
+.state.alarm .danger {
+  background: var(--on-danger);
+  border-color: var(--on-danger);
+  color: var(--danger-active);
+}
+.state.alarm .danger:hover:not(:disabled) {
+  background: var(--alarm-hover);
+  border-color: var(--alarm-hover);
+}
+.state.alarm .danger:active:not(:disabled) {
+  background: var(--alarm-active);
+  border-color: var(--alarm-active);
+}
+.state.alarm :focus-visible { outline-color: var(--on-danger); }
+
+.kill { display: grid; gap: 0.45rem; }
+.kill .danger { width: 100%; }
+
+/* KPI */
+#overview-body {
+  display: grid;
+  gap: 1rem;
+}
+
+.kpi-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0.75rem;
+}
+
+.kpi {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+.kpi-label {
+  color: var(--muted);
+  font-size: 0.875rem;
+  font-weight: 400;
+}
+.kpi-value {
+  font-size: 1.65rem;
+  font-weight: 600;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+.kpi-status {
+  font-size: 1.15rem;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.pnl-card {
+  transition: background-color 260ms ease, border-color 260ms ease;
+}
+
+.scale {
+  position: relative;
+  height: 10px;
+  margin: 0.25rem 0;
+  background: var(--track);
+  border-radius: var(--radius-sm);
+}
+.scale .used {
+  height: 100%;
+  width: 0;
+  max-width: 100%;
+  background: var(--down);
+  border-radius: var(--radius-sm);
+  transition: width 260ms ease;
+}
+.scale::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  top: -4px;
+  width: 3px;
+  height: 18px;
+  background: var(--text);
+}
+.scale-text {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+/* Split chart + posisi */
+.split {
+  display: grid;
+  gap: 1rem;
+}
+.split > * { min-width: 0; }
+
+.ranges,
+.filter-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+.ranges button,
+.filter-group button {
+  padding: 0.4rem 0.75rem;
+  font-size: 0.875rem;
+  border-radius: var(--radius-sm);
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.15rem 0.875rem;
+  margin-bottom: 0.5rem;
+  min-height: 1.5em;
+}
+.key {
+  display: inline-block;
+  width: 16px;
+  margin-right: 0.35rem;
+  vertical-align: middle;
+  border-top: 2px solid var(--text);
+}
+.key.slow { border-top: 2px dashed var(--muted); }
+
+.chart {
+  height: 290px;
+  width: 100%;
+}
+.chart.low {
+  height: 230px;
+  margin-top: 0.5rem;
+}
+.chart-hint { margin-top: 0.5rem; }
+
+.empty {
+  padding: 1rem 0;
+  max-width: 64ch;
+}
+
+/* Fakta <dl> */
+.facts {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  margin-top: 0.5rem;
+}
+.facts + .facts {
+  margin-top: 1rem;
+  padding-top: 0.5rem;
+  border-top: 2px solid var(--line);
+}
+.facts dt,
+.facts dd {
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--line);
+}
+.facts dt {
+  color: var(--muted);
+  padding-right: 1rem;
+}
+.facts dd {
+  text-align: right;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+/* Whitelist chips */
+.chip-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.pair-chip {
+  min-height: 44px;
+  padding: 0.45rem 0.8rem;
+  border-radius: var(--radius-sm);
+  border-color: var(--line);
+  background: var(--surface-alt);
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+}
+.pair-chip:hover:not(:disabled) {
+  border-color: var(--control);
+  background: var(--line);
+}
+
+/* Tabel (hanya tabel data, bukan elemen internal Lightweight Charts) */
+.table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+#trades,
+#pairs,
+#history-table,
+#signals-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+#trades :is(th, td),
+#pairs :is(th, td),
+#history-table :is(th, td),
+#signals-table :is(th, td) {
+  padding: 0.65rem 0.75rem 0.65rem 0;
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+}
+#trades :is(th, td):last-child,
+#pairs :is(th, td):last-child,
+#history-table :is(th, td):last-child,
+#signals-table :is(th, td):last-child {
+  padding-right: 0;
+}
+#trades thead th,
+#pairs thead th,
+#history-table thead th,
+#signals-table thead th {
+  color: var(--muted);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+#trades .num,
+#pairs .num,
+#signals-table .num {
+  text-align: right;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+}
+#trades .result { font-weight: 600; }
+
+#pairs { max-width: 44rem; }
+#pairs tbody th { font-weight: 400; }
+#pairs button {
+  min-width: 44px;
+  padding: 0.45rem 0.7rem;
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+  text-align: left;
+}
+#pairs th .pair-state {
+  display: block;
+  margin-top: 0.25rem;
+  font-size: 0.8125rem;
+}
+#pairs-note { margin-top: 0.75rem; }
+
+.decision {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.15rem 0.45rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.decision.allowed {
+  color: var(--up);
+  background: var(--up-soft);
+  border-color: var(--up);
+}
+.decision.blocked {
+  color: var(--down);
+  background: var(--down-soft);
+  border-color: var(--down);
+}
+
+.pager {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.875rem;
+}
+
+.system-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 1rem;
+}
+
+/* Dialog konfirmasi kill switch */
+dialog {
+  width: min(30rem, calc(100vw - 2rem));
+  padding: 1.5rem;
+  border: 1px solid var(--control);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  color: var(--text);
+}
+dialog::backdrop { background: var(--backdrop); }
+dialog p { margin-top: 0.75rem; }
+dialog .buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.75rem;
+  margin-top: 1.5rem;
+}
+
+/* Halaman login */
+.login {
+  max-width: 25rem;
+  margin: 12vh auto 2rem;
+  padding: 1.75rem 1.5rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+}
+.login h1 { font-size: 1.625rem; line-height: 1.2; }
+.login p { margin-top: 0.5rem; }
+.login form { display: grid; gap: 0.5rem; margin-top: 1.25rem; }
+.login input {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0.5rem 0.75rem;
+  font: inherit;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--control);
+  border-radius: var(--radius-md);
+}
+.login .field { display: flex; gap: 0.5rem; }
+.login .submit {
+  margin-top: 0.5rem;
+  background: var(--text);
+  border-color: var(--text);
+  color: var(--bg);
+  font-weight: 600;
+}
+.login .submit:hover:not(:disabled) { opacity: 0.9; }
+

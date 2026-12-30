@@ -29,7 +29,7 @@ Tautan aktif ditandai `aria-current="page"`, latar `--surface-alt`, garis aksen 
 
 Default adalah **OLED Dark Mode**. `static/theme.js` dimuat sinkron di `<head>` agar tema gelap aktif tanpa kedip terang. Jika pemilik menyimpan `localStorage.getItem('theme') === 'light'`, Light Mode dipakai. Tombol tema bekerja di kedua mode dan memperbarui warna grafik Lightweight Charts sekaligus.
 
-Semua literal warna (`#hex`, `rgb(...)`) di `static/app.css` hanya dideklarasikan di dalam variabel CSS (`:root` dan `:root[data-theme="light"]`), sesuai pengujian `test_colours_are_only_css_variables`.
+Semua literal warna (`#hex`, `rgb(...)`) di `static/css/*.css` hanya dideklarasikan di dalam variabel CSS (`:root` dan `:root[data-theme="light"]`), sesuai pengujian `test_colours_are_only_css_variables`.
 
 | Token | Dark (OLED default) | Light (`[data-theme="light"]`) | Kegunaan |
 | --- | --- | --- | --- |

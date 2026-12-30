@@ -55,7 +55,7 @@ ide sendiri. Laporan lengkap: `docs/FASE1.md`.
       harga dan posisi (TradingView Lightweight Charts) dengan lilin berjalan live (`chart.<mode>.json`,
       throttle 5 detik), laba/rugi setelah pajak, tombol kill switch dengan konfirmasi. Tetap hanya di
       127.0.0.1; dari ponsel lewat Tailscale. Teruji E2E dengan Playwright.
-- [ ] Telegram: isi token dan chat ID di `.env`. (Dilewati atas permintaan pemilik; wajib sebelum Fase 4.)
+- [ ] Telegram: isi token dan chat ID di `.env`. (Dilewati dulu atas permintaan pemilik, 30 Des 2026; wajib sebelum Fase 4.)
 - [ ] Dashboard: tetap HTML/JS biasa tanpa build (riset dengan plugin `ui-ux-pro-max`, 30 Des 2026). Langkah
       berikutnya: pecah `app.js` jadi ES module di `static/js/`, kartu posisi dalam grid untuk 3 posisi, dan tombol
       zoom/Reset grafik yang bisa dipakai lewat keyboard. Preact + htm (di-vendor, tanpa build) hanya jika satu panel
@@ -75,14 +75,14 @@ ide sendiri. Laporan lengkap: `docs/FASE1.md`.
 **Arah baru (ditinjau 30 Des 2026).** Data sampai 28 Des 2026 sudah terpakai, jadi bukti hanya bisa datang dari
 data baru. Butir yang belum dicentang di bawah diganti atau didahului oleh rencana ini:
 
-- [ ] **Uji maju yang dicatat lebih dulu.** Tulis hipotesis, parameter, dan tanggal penilaian di `docs/RISET.md`
+- [x] **Uji maju yang dicatat lebih dulu.** Kerangka selesai 30 Des 2026: `research/prereg/fase3-uji-maju.json` (SHA-256 `bb0516af...`, jangan diubah), `research/forward_test.py`, dan Daftar hipotesis di `docs/RISET.md`. Penilaian paling cepat 1 Apr 2027; menunggu data. Tulis hipotesis, parameter, dan tanggal penilaian di `docs/RISET.md`
       sebelum datanya ada. Kandidat: EMA 20/100 (4 jam), breakout harian 20/10, dan `BreakoutSpot` (4 jam, 100/50).
       Penilaian sekali, misalnya setelah 3 bulan data baru, dengan `fetch_klines.py` + `bot_core.backtest` secara
       offline (tanpa proses Freqtrade tambahan, aman untuk RAM VPS). Biaya 0,1% per order dan pajak jual 1% tetap
       dihitung.
-- [ ] **Perbaiki batas data agen sebelum dipakai lagi.** `split_holdout` memotong berdasarkan jumlah baris; ganti
-      dengan batas tanggal yang sama dengan uji akhir proyek (`docs/TINJAUAN_BOT_AGENT.md`). Sesudah itu agen hanya
-      dipakai untuk mengusulkan hipotesis yang dicatat sebelum data baru masuk, bukan menguji di data lama.
+- [x] **Perbaiki batas data agen sebelum dipakai lagi.** Selesai 30 Des 2026: batas sekarang 23 Nov 2025 00:00 UTC
+      (`split_by_date`, `HOLDOUT_START`), bukan jumlah baris. Agen hanya dipakai untuk mengusulkan hipotesis yang dicatat
+      sebelum data baru masuk, bukan menguji di data lama (`docs/TINJAUAN_BOT_AGENT.md`).
 - [ ] **Fokus jarang trading.** Biaya bolak-balik sekitar 1,2% (biaya + pajak) membuat strategi 1 jam sulit bertahan.
       Utamakan 4 jam atau harian. Pastikan tarif pajak (1% luar negeri vs 0,21% platform berizin) ke konsultan pajak.
 - Skor bayangan LightGBM tetap opsional dengan prioritas rendah. Perbandingan FreqAI **dicoret**: butuh RAM besar
@@ -129,6 +129,22 @@ Butir lama:
 - [ ] Pemilik mencatat penjualan untuk pajak (1% PPh final di platform luar negeri disetor sendiri).
 - [ ] Modal yang siap hilang seluruhnya; ukuran order mendekati minimum bursa; 4–8 minggu.
 - Syarat lulus: perilaku sama dengan demo; selisih hasil dengan backtest bisa dijelaskan.
+
+## Usulan dari audit fitur Freqtrade 2026.11 (30 Des 2026)
+
+Sumber: `docs/FREQTRADE_FITUR.md` (72 fitur: 31 SUDAH, 7 SENGAJA TIDAK, 5 BELUM PERLU, 29 BELUM TIDAK PERLU). Tidak ada
+yang mengubah `config/bot.example.toml` atau validasi `bot_core.config` tanpa keputusan pemilik.
+
+- [ ] **Prosedur tutup posisi manual saat bot mati** (dokumen langkah di Bybit). Keputusan: cukup, atau perlu jadwal pengecekan tambahan.
+- [ ] **Peringatan "posisi terbuka, bot mati"** di `bot_engine/watch.py`: bandingkan harga publik dengan stop tersimpan dan kirim Telegram. Hanya membaca, tidak menjual. Butuh Telegram terisi.
+- [ ] **Protection `StoplossGuard`** (kunci entry setelah beberapa stop dalam lookback). Hanya menahan entry. Keputusan: `trade_limit`, `lookback_period`, `stop_duration`.
+- [ ] **Protection `MaxDrawdown`** sebagai lapisan kedua di bawah `max_total_drawdown`. Harus lebih ketat dari batas yang ada, tidak boleh melonggarkan. Keputusan: ambangnya.
+- [ ] **Protection `CooldownPeriod`** setelah keluar posisi. Keputusan: lama jeda.
+- [ ] **Protections ikut dicek di `assert_run_allowed` dan tes `ftconfig`** supaya tidak bisa dimatikan diam-diam (setelah 3 sampai 5 selesai).
+- [ ] **`lookahead-analysis` dan `recursive-analysis`** sekali jalan untuk `EmaCrossSpot` dan `BreakoutSpot`, hasil dicatat di `docs/FASE1.md`. Tanpa perubahan kode trading; jalankan saat bot tidak sibuk.
+- [ ] **Kaji `stoploss_on_exchange` untuk spot Bybit** setiap Freqtrade naik versi (cek `bybit.py` `_ft_has`). Jika didukung, nyalakan hanya setelah uji demo dan keputusan pemilik.
+
+Catatan: protections hanya menahan entry baru. Tidak satu pun usulan ini bisa menjual posisi terbuka saat bot mati; itu hanya bisa lewat sisi bursa atau tindakan manual.
 
 ## Fase 5 — Naik bertahap
 

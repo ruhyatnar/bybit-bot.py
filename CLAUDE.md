@@ -18,7 +18,7 @@ bahasa Indonesia; jawab dan tulis komentar kode dalam bahasa Indonesia.
    `confirm_trade_entry` harus menolak jika pengaman belum siap. Tesnya: `test_error_in_risk_code_means_no_order`.
 5. **Spot saja.** Tidak ada futures, leverage, margin, entry paksa, tambah posisi, atau penarikan dana.
 6. **Agen riset (`bot_agent`) tidak boleh punya akses ke kunci Bybit** dan tidak boleh melihat data uji
-   akhir (20% data terakhir).
+   akhir (data sejak 23 Nov 2025 00:00 UTC, konstanta `HOLDOUT_START` di `bot_agent.agent`).
 7. **`uv run bot resume` hanya untuk pemilik.** Jangan mematikan kill switch atau menghapus file di `data/`.
 8. **Pajak penjualan wajib dihitung.** `sell_tax_rate` (1% untuk Bybit global, PPh final PMK 50/2025)
    ikut di ukuran posisi, batas rugi, backtest, dan lab riset. Jangan dihapus atau di-nol-kan.
@@ -44,7 +44,7 @@ bahasa Indonesia; jawab dan tulis komentar kode dalam bahasa Indonesia.
   login, hanya di 127.0.0.1, tema OLED gelap bawaan + terang, SSE `/api/events` (fallback polling 10 detik),
   endpoint `/api/pairs`, `/api/signals`, dan `/api/system` (tanpa `.env` dan melewati symlink pada
   `last_backup`). Hanya membaca `data/`; satu-satunya yang ditulis adalah file kill switch. Semua warna di
-  `app.css` wajib berupa variabel CSS (`test_colours_are_only_css_variables`). Baca `docs/DESIGN.md` sebelum
+  `static/css/*.css` wajib berupa variabel CSS (`test_colours_are_only_css_variables`). Baca `docs/DESIGN.md` sebelum
   mengubah tampilannya.
 - `deploy/` — layanan systemd; caranya di `docs/OPERASI.md`. Dashboard lewat Cloudflare: `docs/DEPLOY.md`.
 - `src/bot_agent` — agen Pydantic AI dengan dua alat backtest (EMA cross, breakout), satu jatah percobaan bersama, dan dua penyedia: `claude-agent` bawaan (login Claude Pro lewat `claude auth login`) dan `anthropic` (kunci API).

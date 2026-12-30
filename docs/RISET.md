@@ -124,6 +124,28 @@ Langkah berikutnya:
 - Sebagian periode uji akhir putaran 2 sudah terlihat di putaran 1, jadi uji itu tidak sepenuhnya buta.
 - Biaya bolak-balik 1,2% membuat strategi yang sering trading sulit bertahan.
 
+## Daftar hipotesis (uji maju)
+
+Didaftarkan 30 Des 2026, sebelum ada data yang dipakai untuk menilainya. Berkas pendaftaran:
+`research/prereg/fase3-uji-maju.json` (beku, jangan diubah; `research/forward_test.py` menolak berkas
+yang SHA-256-nya beda dari tabel ini). Pasar BTCUSDT. Rentang uji 31 Des 2026 00:00 UTC sampai 31 Mar 2027
+23:59 UTC; lilin sebelum 31 Des hanya pemanasan indikator dan hanya entry sesudahnya yang dihitung. Biaya 0,1%
+per order dan pajak penjualan 1% (`risk.sell_tax_rate`) ikut dihitung; modal 1.000 USDT, risiko 0,5% per trade.
+
+| Id | Hipotesis | Aturan dan parameter | Daftar | Rentang uji | Penilaian paling cepat | SHA-256 berkas | Status |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| H1 | EMA 20/100 di 4 jam | `ema_cross`, EMA cepat 20, lambat 100, stop 10 lilin | 30 Des 2026 | 31 Des 2026 sampai 31 Mar 2027 | 1 Apr 2027 | `bb0516afa0414dbb9fee022f9cccf82bfa7aae9a4f5b40dad86e276594ef1ec3` | menunggu data |
+| H2 | Breakout harian 20/10 | `breakout`, beli di atas tertinggi 20 lilin, jual di bawah terendah 10 lilin, 1 hari | 30 Des 2026 | 31 Des 2026 sampai 31 Mar 2027 | 1 Apr 2027 | `bb0516afa0414dbb9fee022f9cccf82bfa7aae9a4f5b40dad86e276594ef1ec3` | menunggu data |
+| H3 | BreakoutSpot 4 jam 100/50 | `breakout`, beli di atas tertinggi 100 lilin, jual di bawah terendah 50 lilin, 4 jam | 30 Des 2026 | 31 Des 2026 sampai 31 Mar 2027 | 1 Apr 2027 | `bb0516afa0414dbb9fee022f9cccf82bfa7aae9a4f5b40dad86e276594ef1ec3` | menunggu data |
+
+Ketentuan:
+
+- Uji ini dilakukan **sekali**, setelah 1 Apr 2027. Hasil final kedua untuk pendaftaran yang sama ditolak oleh skrip.
+  Sebelum itu skrip hanya menulis hasil sementara berlabel "belum final" ke `data/forward_log.jsonl` (hanya ditambah).
+- Memilih yang terbaik dari ketiga kandidat tidak dihitung sebagai bukti. Ketiganya dilaporkan apa adanya.
+- Jalankan: `.venv/bin/python research/forward_test.py --prereg research/prereg/fase3-uji-maju.json --csv data/BTCUSDT_4h.csv data/BTCUSDT_1d.csv`.
+- Hasil masa lalu tidak menjamin hasil berikutnya.
+
 ## Jurnal sinyal (`data/signals.<mode>.jsonl`)
 
 Di demo, dry-run, dan live, setiap keputusan pengaman risiko atas percobaan entry ditulis satu baris JSON, baik

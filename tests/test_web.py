@@ -329,16 +329,41 @@ def test_page_lists_markets_and_can_leave_an_unavailable_chart(client):
     assert ">Pasar<" in trades_head
 
 
+def stylesheets(html: str) -> list[str]:
+    return re.findall(r'<link rel="stylesheet" href="([^"]+)"', html)
+
+
 def test_colours_are_only_css_variables(client):
-    css = client.get("/static/app.css").text
+    css = "".join(client.get(href).text for href in stylesheets(client.get("/").text))
+    assert css
     rules = re.sub(r"--[a-z-]+:[^;}]*;", "", css)
     assert re.findall(r"#[0-9a-fA-F]{3,8}\b|rgba?\(", rules) == []
 
 
 def test_dashboard_text_mentions_no_other_web_ui():
-    for path in web.STATIC.glob("*.*"):
+    files = [*web.STATIC.glob("*.*"), *web.STATIC.glob("js/**/*.js"), *web.STATIC.glob("css/*.css")]
+    for path in files:
         text = path.read_text(encoding="utf-8")
         assert "frequi" not in text.lower() and "\u2014" not in text, path.name
+
+
+def test_pages_have_no_inline_scripts_and_all_styles_load(client):
+    for page in ("/", "/login"):
+        html = client.get(page).text
+        assert re.findall(r"<script(?![^>]*\bsrc=)[^>]*>", html) == [], page
+        assert all(client.get(href).status_code == 200 for href in stylesheets(html)), page
+
+
+def test_modules_are_served_as_javascript_and_imports_exist(client):
+    assert '<script type="module" src="/static/js/main.js"></script>' in client.get("/").text
+    for path in sorted((web.STATIC / "js").rglob("*.js")):
+        rel = path.relative_to(web.STATIC).as_posix()
+        resp = client.get(f"/static/{rel}")
+        assert resp.status_code == 200, rel
+        assert "javascript" in resp.headers["content-type"], rel
+        source = path.read_text(encoding="utf-8")
+        for spec in re.findall(r"^import[^'\"]*from\s*'(\.[^']+)';", source, re.M):
+            assert (path.parent / spec).resolve().is_file(), f"{rel} mengimpor {spec}"
 
 
 # --- Endpoint jurnal, sistem, dan SSE ---

@@ -1,0 +1,41 @@
+{
+  "id": "fase3-uji-maju",
+  "judul": "Fase 3: uji maju tiga aturan tren di BTCUSDT dengan data setelah pendaftaran",
+  "registered_utc": "2026-12-30T00:00:00Z",
+  "eval_start_utc": "2026-12-31T00:00:00Z",
+  "eval_end_utc": "2027-03-31T23:59:00Z",
+  "earliest_assessment_utc": "2027-04-01T00:00:00Z",
+  "pair": "BTCUSDT",
+  "timeframe": "per hipotesis (lihat hypotheses[].timeframe)",
+  "warmup": "lilin sebelum eval_start hanya untuk pemanasan indikator; hanya entry sesudah eval_start dihitung",
+  "cost_model": {
+    "capital_usdt": 1000.0,
+    "risk_per_trade": 0.005,
+    "fee_rate": 0.001,
+    "sell_tax_rate": 0.01,
+    "stop_lookback": 10
+  },
+  "hypotheses": [
+    {
+      "id": "H1",
+      "title": "EMA 20/100 di 4 jam",
+      "type": "ema_cross",
+      "timeframe": "4h",
+      "params": {"ema_fast": 20, "ema_slow": 100}
+    },
+    {
+      "id": "H2",
+      "title": "Breakout harian 20/10",
+      "type": "breakout",
+      "timeframe": "1d",
+      "params": {"entry": 20, "exit": 10}
+    },
+    {
+      "id": "H3",
+      "title": "BreakoutSpot 4 jam 100/50",
+      "type": "breakout",
+      "timeframe": "4h",
+      "params": {"entry": 100, "exit": 50}
+    }
+  ]
+}

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import sys
+from datetime import datetime
 from pathlib import Path
 
 import pytest
@@ -12,7 +13,7 @@ from pydantic_ai.models.function import AgentInfo, FunctionModel
 
 from bot_agent import agent as mod
 from bot_core.config import ConfigError, parse_config
-from helpers import EXAMPLE, ROOT, make_project, random_walk
+from helpers import EXAMPLE, HOUR, ROOT, make_project, random_walk
 
 models.ALLOW_MODEL_REQUESTS = False
 CFG = parse_config(EXAMPLE)
@@ -49,11 +50,42 @@ def test_agent_only_has_backtest_tool_and_trials_are_capped():
     assert len(lab.trials) == mod.MAX_TRIALS
 
 
-def test_agent_never_sees_last_twenty_percent():
-    df = random_walk(1000)
+def _ms(dt: datetime) -> int:
+    return int(dt.timestamp() * 1000)
+
+
+def test_agent_never_sees_candles_from_holdout_start():
+    cut = mod.HOLDOUT_START
+    df = random_walk(1000, end_ms=_ms(cut) + 99 * HOUR)
     lab = mod.make_lab(df, CFG)
-    assert len(lab.candles) == 800
-    assert lab.candles["ts"].max() < df["ts"].iloc[800]
+    assert len(lab.candles) == 900
+    assert lab.candles["ts"].max() < _ms(cut)
+    assert _ms(cut) not in set(lab.candles["ts"])
+
+
+def test_candle_exactly_at_cutoff_is_not_visible():
+    cut = mod.HOLDOUT_START
+    df = random_walk(10, end_ms=_ms(cut))
+    lab = mod.make_lab(df, CFG)
+    assert len(lab.candles) == 9
+    assert lab.candles["ts"].max() == _ms(cut) - HOUR
+
+
+def test_no_candles_before_cutoff_is_an_error():
+    df = random_walk(50, end_ms=_ms(mod.HOLDOUT_START) + 100 * HOUR)
+    df = df[df["ts"] >= _ms(mod.HOLDOUT_START)].reset_index(drop=True)
+    with pytest.raises(ValueError, match="tidak ada lilin"):
+        mod.make_lab(df, CFG)
+
+
+def test_main_exits_with_error_when_all_data_after_cutoff(tmp_path, monkeypatch, capsys):
+    root = make_project(tmp_path / "p")
+    csv = tmp_path / "x.csv"
+    random_walk(50, end_ms=_ms(mod.HOLDOUT_START) + 100 * HOUR).to_csv(csv, index=False)
+    monkeypatch.setenv("BOT_ROOT", str(root))
+    monkeypatch.setattr(sys, "argv", ["bot-agent", str(csv)])
+    assert mod.main() == 2
+    assert "tidak ada lilin" in capsys.readouterr().err
 
 
 def test_agent_loads_only_its_own_key(tmp_path, monkeypatch, capsys):

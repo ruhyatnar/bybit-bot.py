@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 import math
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta, timezone
 
 import numpy as np
 import pandas as pd
@@ -14,6 +14,7 @@ from bot_core.backtest import (
     read_csv,
     run_breakout,
     run_ema_cross,
+    split_by_date,
     split_holdout,
 )
 from bot_core.config import ConfigError, LiveNotEnabledError, Mode, PairMode, parse_config
@@ -257,6 +258,22 @@ def test_read_csv_and_holdout(tmp_path):
     df.drop(columns="low").to_csv(path, index=False)
     with pytest.raises(ValueError, match="low"):
         read_csv(path)
+
+
+def test_split_by_date_uses_open_time_and_cutoff_goes_right():
+    df = random_walk(100)
+    cut = datetime.fromtimestamp(int(df["ts"].iloc[40]) / 1000, tz=UTC)
+    before, after = split_by_date(df, cut)
+    assert (len(before), len(after)) == (40, 60)
+    assert before["ts"].max() < df["ts"].iloc[40] == after["ts"].min()
+
+
+def test_split_by_date_rejects_naive_and_non_utc_cutoff():
+    df = random_walk(10)
+    with pytest.raises(ValueError, match="UTC"):
+        split_by_date(df, datetime(2025, 11, 23))
+    with pytest.raises(ValueError, match="UTC"):
+        split_by_date(df, datetime(2025, 11, 23, tzinfo=timezone(timedelta(hours=7))))
 
 
 # --- Strategi sendiri: penembusan 100/50 lilin 4 jam ---

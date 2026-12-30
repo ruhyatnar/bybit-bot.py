@@ -10,17 +10,19 @@ tinjauan ini. Uji nyata satu kali (Fase A) sudah dilakukan dan dicatat di `docs/
 - Alasannya: `docs/RISET.md` menyatakan seluruh rentang data 28 Des 2024 sampai 28 Des 2026 sudah terpakai.
   Menguji strategi baru di data itu hanya memilih hasil dari data yang sudah terlihat.
 
-## (a) Penjagaan 20% data terakhir
+## (a) Penjagaan data uji akhir
 
 - `src/bot_core/backtest.py`: `split_holdout(df, holdout=0.2)` memotong berdasarkan rasio baris, yaitu
   `int(len(df) * 0.8)`.
 - `src/bot_agent/agent.py` (sekitar baris 108 sampai 109): `visible, _ = backtest.split_holdout(candles)` dipanggil
   sebelum agen dibuat. Agen hanya menerima bagian `visible`.
-- Celah 1: batas dihitung dari jumlah baris, bukan dari tanggal. Jika CSV berubah, batasnya ikut bergeser tanpa
-  peringatan.
-- Celah 2: **20% terakhir di kode tidak sama dengan uji akhir di `RISET.md`.** Uji akhir di `RISET.md` memakai
-  23 Nov 2025 sampai 28 Des 2026. Batas 80% pada data saat ini jatuh sekitar 4 Agu 2026. Jadi jaminan "agen tidak
-  pernah melihatnya" hanya berlaku untuk 20% terakhir di kode, dan itu bukan window uji akhir proyek.
+- Celah 1 (**sudah ditutup**): batas dulu dihitung dari jumlah baris. Sekarang `split_by_date(df, cutoff)` di
+  `backtest.py` memisahkan menurut waktu buka lilin dan menolak `cutoff` tanpa timezone UTC.
+- Celah 2 (**sudah ditutup**): `agent.py` memakai `HOLDOUT_START = datetime(2025, 11, 23, tzinfo=UTC)`, yaitu
+  awal uji akhir di `RISET.md` (23 Nov 2025 sampai 28 Des 2026). Agen hanya melihat lilin dengan waktu buka
+  sebelum 23 Nov 2025 00:00 UTC; lilin tepat pada batas termasuk bagian uji akhir. Jika tidak ada lilin sebelum
+  batas, `make_lab` melempar `ValueError` dan `bot-agent` keluar dengan kode 2 (tidak pernah memakai semua data).
+  `split_holdout` (rasio baris) tetap ada untuk `research/` dan tes lama.
 - Celah 3: tidak ada pemeriksaan ulang di sisi agen. Penjagaan hanya di satu tempat.
 
 ## (b) Batas percobaan dan permintaan
@@ -60,7 +62,7 @@ tinjauan ini. Uji nyata satu kali (Fase A) sudah dilakukan dan dicatat di `docs/
 ## Pilihan untuk pemilik
 
 1. **Tunda** sampai ada data yang belum terpakai, misalnya data setelah 28 Des 2026, atau sampai 25 Jan 2027
-   sesuai `docs/RISET_RIG.md`. Saat itu, sesuaikan juga batas 20% di kode agar cocok dengan uji akhir proyek.
+   sesuai `docs/RISET_RIG.md`.
 2. **Tinjauan kode saja**, tanpa menjalankan agen pada data apa pun.
 
 Tinjauan ini tidak merekomendasikan strategi apa pun.
@@ -79,4 +81,4 @@ Tinjauan ini tidak merekomendasikan strategi apa pun.
 - Jam awal dan akhir `BTCUSDT_1h.csv` (07:00 dan 05:00 UTC) berbeda 10 jam dari tabel Putaran 3 di `docs/RISET.md`
   (17:00 dan 15:00 UTC). Penyebabnya belum diselidiki.
 - Salinan `user_data/BTCUSDT_1h.csv` dan potongan `user_data/BTCUSDT_1h_80pct.csv` dihapus pada 30 Des 2026.
-  `bot-agent` memakai `data/BTCUSDT_1h.csv` dan memotong 20% terakhir sendiri lewat `split_holdout`.
+  `bot-agent` memakai `data/BTCUSDT_1h.csv` dan memotong data sejak 23 Nov 2025 sendiri lewat `split_by_date`.
