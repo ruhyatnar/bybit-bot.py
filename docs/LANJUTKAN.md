@@ -8,9 +8,9 @@ Baca dokumen ini dulu, lalu `docs/BUILD_PLAN.md` (checklist) dan `docs/FASE1.md`
 - Semua commit sudah di-push ke `origin/main` (izin penuh pemilik, 30 Des 2026 malam).
 - `bybit-bot` (demo), `bybit-bot-web` (port 8080, hanya 127.0.0.1), dan `bybit-bot-watch` aktif.
 - Dashboard dibuka dari laptop lewat terowongan: `ssh -N -L 8080:127.0.0.1:8080 tencent-vps`, lalu buka http://localhost:8080.
-- **Kill switch MATI.** Pemilik memerintahkan trading demo dilanjutkan; `bot resume --yes` dijalankan 30 Des 2026 sekitar 18:57 WIB, lalu bot direstart dengan kode `e450f6b` pukul 19:21 WIB. Batas rugi total dihitung ulang dari laba/rugi saat itu (-12,85 USDT).
-- **Entry baru terkunci protection `MaxDrawdown`** (drawdown 9,06% melewati 5% dalam 72 lilin) sampai sekitar 31 Des 2026 10:00 WIB. Protections terkunci tes dan `assert_protections_pinned`; jangan diubah tanpa keputusan pemilik.
-- Tidak ada posisi terbuka. Laba/rugi demo kumulatif: -12,85 USDT setelah biaya dan pajak penjualan.
+- **Kill switch MATI.** Pemilik memerintahkan trading demo dilanjutkan; `bot resume --yes` dijalankan 30 Des 2026 sekitar 18:57 WIB, lalu bot direstart dengan kode `e450f6b` pukul 19:21 WIB. Batas rugi total dihitung ulang dari laba/rugi saat itu (-12,85 USDT), lalu dari 0 setelah reset database.
+- **Database trade demo di-reset** atas perintah pemilik (30 Des 2026 21:37 WIB). `data/trades.demo.sqlite` dipindah ke `backups/reset-trades-20261230-213736/` (salinan terbaca utuh: 6 trade, 9 pairlock, plus berkas asli di `asli/`), lalu `pnl`, `baseline_pnl`, dan `day_start_pnl` di `state.demo.json` jadi 0. Kunci `MaxDrawdown` ikut lepas karena tersimpan di database itu; nilai protections sendiri tidak berubah dan tetap terkunci tes dan `assert_protections_pinned`. Jurnal sinyal dan pair tidak disentuh. `data/riset.sqlite` tidak di-reset (penjaga 50 percobaan dan uji akhir sekali).
+- Tidak ada posisi terbuka. Laba/rugi demo kumulatif sejak reset: 0 USDT. Sebelum reset: -12,85 USDT.
 - Hitungan 4 minggu demo **dilupakan** atas keputusan pemilik (30 Des 2026); pengembangan jalan terus dan restart diperbolehkan.
 - Registrasi uji maju tidak boleh diubah. SHA-256 `research/prereg/fase3-uji-maju.json`:
   `bb0516afa0414dbb9fee022f9cccf82bfa7aae9a4f5b40dad86e276594ef1ec3`.
@@ -43,7 +43,7 @@ Baca dokumen ini dulu, lalu `docs/BUILD_PLAN.md` (checklist) dan `docs/FASE1.md`
 
 ## Langkah berikutnya (urut)
 
-1. Setelah entry pertama pada BTC/USDT 1h (setelah kunci `MaxDrawdown` lepas, sekitar 31 Des 10:00 WIB), cek `shadow_p_up` di `data/signals.demo.jsonl` terisi, lalu jalankan `research/shadow_report.py --mode demo` secara berkala. Kesimpulan baru sah dengan minimal 30 trade tertutup.
+1. Setelah entry pertama pada BTC/USDT 1h, cek `shadow_p_up` di `data/signals.demo.jsonl` terisi, lalu jalankan `research/shadow_report.py --mode demo` secara berkala. Kesimpulan baru sah dengan minimal 30 trade tertutup.
 2. Uji `bot kill` saat bot mati di demo sungguhan (tes e2e dengan bursa tiruan sudah lulus). Perlu posisi terbuka dulu, jadi entry baru harus terjadi lebih dulu; entry paksa tidak diizinkan. Hentikan bot (`systemctl --user stop bybit-bot`), jalankan `.venv/bin/bot kill`, nyalakan bot, cek trade tertutup dengan `exit_reason = kill_switch`, lalu `bot resume --yes` atas perintah pemilik. Stop spot tidak dijaga selama bot mati.
 3. Sebelum commit kode, jalankan gerbang penuh (lihat bagian di bawah). Hasil terakhir: 402 tes lulus.
 

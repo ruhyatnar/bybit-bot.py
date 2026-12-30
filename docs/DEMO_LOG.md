@@ -229,3 +229,9 @@ Isi bagian "Catatan kejadian" setiap kali kondisi berubah (order, stop, restart,
 - 30 Des 2026, 19:21 WIB (`tencent-vps`): `bybit-bot` direstart untuk commit `e450f6b` (backtest tanpa kill switch
   rugi-total, model bayangan `models/lgbm.txt`, biaya bolak-balik). `pytest`: 390 lulus. Tiga layanan aktif, kill
   switch mati, tanpa error di log.
+- 30 Des 2026, 21:37 WIB (`tencent-vps`): atas perintah pemilik, database trade demo di-reset. `bybit-bot` dihentikan
+  (tanpa posisi terbuka, 6 trade tertutup), `trades.demo.sqlite` dipindah ke
+  `backups/reset-trades-20261230-213736/` (salinan terbaca: 6 trade, 9 pairlock; berkas asli di `asli/`), `pnl`,
+  `baseline_pnl`, dan `day_start_pnl` di `state.demo.json` dijadikan 0, lalu bot dinyalakan. Log start: 0 order
+  terbuka, tidak ada kunci pair global, heartbeat berjalan. Efek samping yang disetujui pemilik: kunci `MaxDrawdown`
+  (tersimpan di database) lepas, laba/rugi kumulatif kembali 0. `data/riset.sqlite` dan jurnal sinyal tidak disentuh.
