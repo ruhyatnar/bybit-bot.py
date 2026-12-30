@@ -110,7 +110,6 @@ class TradingGuard:
         """True hanya jika tick() terakhir berhasil."""
         self.reason = ""
         """Alasan stake() terakhir menolak; kosong jika diterima. Hanya untuk catatan."""
-        self.max_age_s = 2 * TIMEFRAME_SECONDS[cfg.timeframe]
 
     @property
     def killed(self) -> bool:
@@ -144,6 +143,7 @@ class TradingGuard:
         rate: float,
         stop: float,
         candle_open: datetime,
+        timeframe: str,
         min_stake: float | None,
         max_stake: float,
         open_positions: int = 0,
@@ -158,9 +158,11 @@ class TradingGuard:
         # besar yang dipakai, jadi argumen ini hanya bisa memperketat.
         self.risk.open_positions = max(self.risk.open_positions, open_positions)
         equity = self.cfg.capital_usdt + self.state.pnl
-        candle_close = candle_open.timestamp() + TIMEFRAME_SECONDS[self.cfg.timeframe]
+        # Pakai timeframe strategi; bot.toml belum tentu sama (BreakoutSpot 4 jam).
+        seconds = TIMEFRAME_SECONDS[timeframe]
+        candle_close = candle_open.timestamp() + seconds
         age = now.astimezone(UTC).timestamp() - candle_close
-        decision = self.risk.check_entry(equity, rate, stop, age, self.max_age_s)
+        decision = self.risk.check_entry(equity, rate, stop, age, 2 * seconds)
         if not decision.allowed:
             return self._reject(decision.reason)
         value = min(decision.qty * rate, max_stake)

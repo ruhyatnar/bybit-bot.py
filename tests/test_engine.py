@@ -196,9 +196,17 @@ def test_strategy_refuses_mismatched_freqtrade_config(tmp_path, change):
 def stake(guard, **change):
     args = {
         "now": NOW, "rate": 100.0, "stop": 95.0, "min_stake": 5.0, "max_stake": 1000.0,
-        "candle_open": NOW - timedelta(hours=1, seconds=5),
+        "candle_open": NOW - timedelta(hours=1, seconds=5), "timeframe": "1h",
     }  # fmt: skip
     return guard.stake(**args | change)
+
+
+def test_guard_checks_age_against_strategy_timeframe():
+    g = TradingGuard(CFG)
+    g.tick(NOW, 0.0, 0)
+    lilin_4h = NOW - timedelta(hours=4, seconds=5)  # tutup 5 detik lalu
+    assert stake(g, timeframe="4h", candle_open=lilin_4h) > 0
+    assert stake(g, timeframe="1h", candle_open=lilin_4h) == 0 and g.reason == "data basi"
 
 
 def test_guard_refuses_until_tick_succeeds():

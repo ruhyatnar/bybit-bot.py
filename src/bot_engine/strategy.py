@@ -368,6 +368,7 @@ class GuardedSpotStrategy(IStrategy):
                 rate=current_rate,
                 stop=stop,
                 candle_open=last["date"].to_pydatetime(),
+                timeframe=self.timeframe,
                 min_stake=min_stake,
                 max_stake=max_stake,
                 open_positions=Trade.get_open_trade_count(),

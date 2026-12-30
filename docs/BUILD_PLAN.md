@@ -28,7 +28,7 @@ ide sendiri. Laporan lengkap: `docs/FASE1.md`.
 - [x] Alat cek kebocoran data Freqtrade bersih (jalankan `bot backtest` dulu, supaya file konfigurasinya ada):
       `uv run freqtrade lookahead-analysis --config data/freqtrade.dryrun.json --strategy EmaCrossSpot` dan perintah
       yang sama dengan `recursive-analysis`. Tambahkan `--timerange`; lookahead butuh minimal 10 trade di
-      rentang itu. (`EmaCrossSpot` dan `BreakoutSpot` bersih pada data sungguhan; `LgbmSpot` baru pada data tiruan.)
+      rentang itu. (Diperiksa ulang 30 Des 2026: `EmaCrossSpot` terdeteksi bias pada jalur kill switch di exit; `BreakoutSpot` tidak terdeteksi tetapi hanya 10 trade; lihat `docs/FASE1.md`. `LgbmSpot` baru pada data tiruan.)
 - [x] Bandingkan dengan beli lalu simpan, dan dengan `sell_tax_rate` 1% serta 0,21%: `uv run bot compare`
       (CSV dari `research/fetch_klines.py`).
 - Syarat lulus: semua tes hijau; backtest 2 tahun menghasilkan laporan (hasil, drawdown, jumlah trade,
@@ -56,9 +56,9 @@ ide sendiri. Laporan lengkap: `docs/FASE1.md`.
       throttle 5 detik), laba/rugi setelah pajak, tombol kill switch dengan konfirmasi. Tetap hanya di
       127.0.0.1; dari ponsel lewat Tailscale. Teruji E2E dengan Playwright.
 - [ ] Telegram: isi token dan chat ID di `.env`. (Dilewati dulu atas permintaan pemilik, 30 Des 2026; wajib sebelum Fase 4.)
-- [ ] Dashboard: tetap HTML/JS biasa tanpa build (riset dengan plugin `ui-ux-pro-max`, 30 Des 2026). Langkah
-      berikutnya: pecah `app.js` jadi ES module di `static/js/`, kartu posisi dalam grid untuk 3 posisi, dan tombol
-      zoom/Reset grafik yang bisa dipakai lewat keyboard. Preact + htm (di-vendor, tanpa build) hanya jika satu panel
+- [x] Dashboard: tetap HTML/JS biasa tanpa build (riset dengan plugin `ui-ux-pro-max`, 30 Des 2026). Selesai 30 Des 2026
+      (commit f89836a): `app.js` jadi ES module di `static/js/`, kartu posisi dalam grid untuk 3 posisi, dan tombol
+      zoom/Reset grafik bisa dipakai lewat keyboard; diuji E2E di 375, 768, dan 1280 px. Preact + htm (di-vendor, tanpa build) hanya jika satu panel
       terus bermasalah. Svelte, React, htmx/Alpine tidak dipilih: butuh build/Node atau bentrok dengan CSP ketat.
 - [x] Pair dinamis (`pair_mode = "trending"`, demo saja): VolumePairList, AgeFilter, SpreadFilter, dan
       PercentChangePairList dengan blacklist stablecoin, token berleverage, dan saham bertoken. Dashboard
@@ -142,9 +142,9 @@ yang mengubah `config/bot.example.toml` atau validasi `bot_core.config` tanpa ke
 - [x] **Protection `StoplossGuard`** (kunci entry setelah beberapa stop dalam lookback). Hanya menahan entry. Dipasang: 2 stop dalam 24 candle mengunci entry 12 candle (`src/bot_engine/protections.py`).
 - [x] **Protection `MaxDrawdown`** sebagai lapisan kedua di bawah `max_total_drawdown`. Harus lebih ketat dari batas yang ada, tidak boleh melonggarkan. Dipasang: drawdown 5% dalam 72 candle mengunci entry 24 candle.
 - [x] **Protection `CooldownPeriod`** setelah keluar posisi. Dipasang: jeda 1 candle per pair.
-- [x] **Protections ikut dicek di `assert_run_allowed` dan tes `ftconfig`** supaya tidak bisa dimatikan diam-diam (setelah 3 sampai 5 selesai). Dipasang: tes nilai terkunci di `tests/test_engine.py` dan `assert_protections_pinned` di `bot_start` (`src/bot_engine/protections.py`). `assert_run_allowed` tidak menerima objek strategi, dan ftconfig tidak memuat protections (protections ada di strategi), jadi keduanya tidak diperiksa di sana.
-- [x] **`lookahead-analysis` dan `recursive-analysis`** sekali jalan untuk `EmaCrossSpot` dan `BreakoutSpot`, hasil dicatat di `docs/FASE1.md`. Tanpa perubahan kode trading; jalankan saat bot tidak sibuk. Dijalankan 30 Des 2026 (lihat `docs/FASE1.md`): EmaCrossSpot tanpa bias terdeteksi tetapi sampelnya kecil (20 sinyal); BreakoutSpot belum bisa diuji (0 trade); recursive dua tahun gagal dan belum diselidiki.
-- [ ] **Kaji `stoploss_on_exchange` untuk spot Bybit** setiap Freqtrade naik versi (cek `bybit.py` `_ft_has`). Jika didukung, nyalakan hanya setelah uji demo dan keputusan pemilik.
+- [x] **Protections tidak bisa dimatikan diam-diam** (setelah 3 sampai 5 selesai). Mekanisme: nilai `PROTECTIONS` dikunci oleh `test_protections_values_are_pinned` (`tests/test_engine.py`), dan `assert_protections_pinned` di `bot_start` (`src/bot_engine/protections.py`) menolak start jika nilainya berubah. Penyimpangan dari rumusan awal: `assert_run_allowed` tidak menerima objek strategi, dan ftconfig tidak memuat protections (protections hanya ada di strategi), jadi pengecekan tidak ditaruh di sana.
+- [x] **`lookahead-analysis` dan `recursive-analysis`** sekali jalan untuk `EmaCrossSpot` dan `BreakoutSpot`, hasil dicatat di `docs/FASE1.md`. Tanpa perubahan kode trading; jalankan saat bot tidak sibuk. Dijalankan 30 Des 2026 (lihat `docs/FASE1.md`, bagian koreksi): EmaCrossSpot terdeteksi bias 3 sinyal exit pada 118 trade, dan sebabnya ada di jalur kill switch backtest, bukan di sinyal (sinyal kausal). BreakoutSpot tidak terdeteksi bias, tetapi hanya 10 trade. Recursive: tidak ada varians dan tidak ada bias pada indikator untuk kedua strategi.
+- [x] **Kaji `stoploss_on_exchange` untuk spot Bybit** setiap Freqtrade naik versi (cek `bybit.py` `_ft_has`). Ditinjau 30 Des 2026 untuk Freqtrade 2026.11: **tidak didukung** untuk spot. Nilai `true` hanya ada di `_ft_has_futures` (`freqtrade/exchange/bybit.py:44-48`), default `False` di `exchange.py:134`, dan `exchange.py:895-898` menolak konfigurasi yang memintanya (`ConfigurationError`). Proyek mematikannya (`ftconfig.py:54`) dan memakai stop buatan sendiri. Ulangi tinjauan setiap naik versi; jika didukung, nyalakan hanya setelah uji demo dan keputusan pemilik.
 
 Catatan: protections hanya menahan entry baru. Tidak satu pun usulan ini bisa menjual posisi terbuka saat bot mati; itu hanya bisa lewat sisi bursa atau tindakan manual.
 

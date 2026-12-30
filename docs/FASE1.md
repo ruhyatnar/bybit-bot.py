@@ -227,3 +227,46 @@ Pembacaan hasil:
 
 Langkah berikutnya, belum dilakukan: memeriksa mengapa lookahead hanya menghitung 20 sinyal, mengapa
 BreakoutSpot tidak menghasilkan trade, dan penyebab "No data found" pada recursive dua tahun.
+
+## Koreksi dan verifikasi ulang (30 Des 2026, sore)
+
+Bagian "Hasil eksekusi" di atas memuat klaim yang keliru. Koreksinya:
+
+- **Rentang data.** Bybit hanya mengembalikan lilin mulai 1 Jun 2025. Unduhan untuk 2024 menghasilkan 0 lilin (`/tmp/rig-fase1/download-2y.log`). Jadi "2 tahun" dan "1 tahun" di atas sama saja: data nyata 1 Jun sampai 22 Nov 2025, sekitar 5,7 bulan. File di `user_data/data/bybit/` juga memuat lilin setelah 23 Nov 2025 (798 lilin 1h dan 948 lilin 4h). Setiap analisis di sini memakai `--timerange 20250601-20251122`.
+- **Jumlah sinyal 20.** Angka 20 adalah `targeted_trade_amount` bawaan Freqtrade. Analisis hanya memeriksa 20 trade pertama dari 118. Dengan `--targeted-trade-amount 200`, semua trade ikut diperiksa.
+- **Recursive "No data found".** Penyebabnya rentang 2024 yang tidak punya data. Dengan rentang 1 Jun sampai 22 Nov 2025, analisis berjalan normal.
+- **BreakoutSpot 0 trade.** Penyebabnya bukan logika strategi. Guard memakai `timeframe` dari `config/bot.toml` (1h) untuk menghitung umur lilin, sedangkan BreakoutSpot berjalan di 4h. Akibatnya setiap lilin dianggap basi ("data basi", 64 kali di backtest). Guard sekarang memakai timeframe strategi (`src/bot_engine/guard.py`, `src/bot_engine/strategy.py`). Setelah perbaikan, backtest menghasilkan 10 trade dan 0 "data basi".
+
+Hasil verifikasi ulang, rentang `20250601-20251122`, pair BTC, ETH, SOL, XRP, `--targeted-trade-amount 200` untuk lookahead:
+
+| Strategi | Analisis | Hasil |
+| --- | --- | --- |
+| EmaCrossSpot 1h | lookahead, 118 trade | **bias terdeteksi**: 3 sinyal exit |
+| EmaCrossSpot 1h | recursive | tidak ada varians dari rumus rekursif; tidak ada bias pada indikator |
+| BreakoutSpot 4h | lookahead, 10 trade | tidak ada bias, tetapi sampel tepat di batas minimum 10 |
+| BreakoutSpot 4h | recursive | tidak ada varians; tidak ada bias pada indikator |
+
+### Penelusuran sebab bias EmaCrossSpot
+
+1. **Sinyal kausal.** `add_signals` dihitung ulang pada 655 titik potong untuk tiap pair. Nilai baris yang sama (`ema_fast`, `ema_slow`, `stop_low`, `cross_up`, `cross_down`) tidak pernah berbeda antara data penuh dan data terpotong. Skrip: `/tmp/rig-fase1/causal_check.py`.
+2. **Varian diagnostik** di `/tmp/rig-fase1/strat/` (bukan kode repo). Sinyalnya sama, hanya lapisan backtest yang berbeda:
+
+| Varian | Protections | Stake | Keluar karena kill switch | Trade | Sinyal exit bias |
+| --- | --- | --- | --- | --- | --- |
+| EmaCrossSpot (asli) | ya | dari guard | ya | 118 | 3 |
+| EmaFixedSpot | tidak | tetap 100 | tidak | 147 | 0 |
+| EmaProtSpot | ya | tetap 100 | tidak | 147 | 0 |
+| EmaGuardSpot | tidak | dari guard | tidak | 118 | 0 |
+| EmaKillSpot | tidak | tetap 100 | ya | 147 | 11 |
+
+Bias muncul hanya bila jalur kill switch di exit aktif (`custom_exit` mengembalikan `kill_switch`). Di backtest, state guard (saldo awal dan awal hari) dimulai dari nol di setiap run (`TradingGuard` tanpa `state_file`). Jika jendela awal run berbeda, kill switch bisa menyala di satu run dan tidak di run lain. Ini ketergantungan pada tanggal mulai, bukan informasi masa depan. Meski begitu, angka backtest yang memakai kill switch jadi tidak stabil terhadap tanggal mulai.
+
+### Dampak
+
+- Kesimpulan "EmaCrossSpot tanpa bias" di bagian sebelumnya dicabut.
+- Bot live tidak memakai jalur backtest ini. Baseline kill switch live disimpan di state dan hanya direset oleh `bot resume`. Perilakunya tetap perlu dicatat.
+- Angka backtest yang memakai kill switch, termasuk angka Fase 1 di atas, perlu dibaca dengan catatan ini. Mengabaikan kill switch di backtest mengubah angka Fase 1, jadi itu keputusan pemilik.
+- BreakoutSpot hanya 10 trade. Lookahead "tidak ada bias" di sini lemah.
+- File data di `user_data/data/bybit/` memuat lilin setelah batas data uji (23 Nov 2025). Analisis aman hanya selama `--timerange` berakhir di 20251122.
+
+Belum dilakukan: ukuran kuantitatif ketergantungan kill switch pada tanggal mulai (jendela awal yang digeser), dan keputusan apakah backtest boleh mengabaikan kill switch.
