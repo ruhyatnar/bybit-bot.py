@@ -137,7 +137,7 @@ Keputusan pemilik 30 Des 2026 (direkomendasikan rig, disetujui): protections den
 Sumber: `docs/FREQTRADE_FITUR.md` (72 fitur: 34 SUDAH, 7 SENGAJA TIDAK, 2 BELUM PERLU, 29 BELUM TIDAK PERLU, angka setelah protections dipasang). Tidak ada
 yang mengubah `config/bot.example.toml` atau validasi `bot_core.config` tanpa keputusan pemilik.
 
-- [x] **Prosedur tutup posisi manual saat bot mati** di `docs/OPERASI.md` ("Bot mati saat masih memegang posisi"). Keputusan: cukup, tanpa jadwal tambahan. Langkah `bot kill` saat bot mati belum diuji di VPS.
+- [x] **Prosedur tutup posisi manual saat bot mati** di `docs/OPERASI.md` ("Bot mati saat masih memegang posisi"). Keputusan: cukup, tanpa jadwal tambahan. Langkah `bot kill` saat bot berjalan diuji di VPS 30 Des 2026: tiga posisi demo ditutup `kill_switch` dalam sekitar 10 detik. Saat bot mati belum diuji.
 - [ ] **Peringatan "posisi terbuka, bot mati"** di `bot_engine/watch.py`: bandingkan harga publik dengan stop tersimpan dan kirim Telegram. Hanya membaca, tidak menjual. Butuh Telegram terisi; ditunda. Alarm di dashboard (Ringkasan) sudah ada.
 - [x] **Protection `StoplossGuard`** (kunci entry setelah beberapa stop dalam lookback). Hanya menahan entry. Dipasang: 2 stop dalam 24 candle mengunci entry 12 candle (`src/bot_engine/protections.py`).
 - [x] **Protection `MaxDrawdown`** sebagai lapisan kedua di bawah `max_total_drawdown`. Harus lebih ketat dari batas yang ada, tidak boleh melonggarkan. Dipasang: drawdown 5% dalam 72 candle mengunci entry 24 candle.

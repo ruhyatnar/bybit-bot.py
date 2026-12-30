@@ -215,3 +215,10 @@ Isi bagian "Catatan kejadian" setiap kali kondisi berubah (order, stop, restart,
   (`max_open_positions = 3` di demo, `cancel_open_orders_on_exit`, pemeriksa order orphan). Freqtrade memakai
   `max_open_trades: 3`; pemeriksaan orphan pertama ke Bybit Demo berhasil (7 pair, 0 orphan, tanpa error).
   Posisi terbuka 0. `uv run pytest`: 317 lulus.
+- 30 Des 2026, 16:23 WIB (`tencent-vps`): `bybit-bot` direstart untuk commit `269ac6a` (guard memakai timeframe
+  strategi). Start 11 detik, tiga protections terbaca, tiga posisi terbaca ulang (PUMP id 4, STRK id 5, SOL id 6),
+  error 0, heartbeat berjalan.
+- 30 Des 2026, 16:24 WIB: uji `bot kill` saat bot berjalan. Ketiga posisi ditutup market dengan `exit_reason =
+  kill_switch` dalam sekitar 10 detik (harga tutup PUMP 0,003495; STRK 0,06533; SOL 60,52). Kill switch AKTIF. Bot
+  tetap berjalan tanpa entry baru sampai pemilik menjalankan `uv run bot resume`. Keputusan pemilik: apakah hitungan
+  4 minggu demo tetap berjalan selama kill switch aktif.
