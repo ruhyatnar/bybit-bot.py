@@ -8,9 +8,10 @@
 
 Berkas pendaftaran beku: SHA-256-nya harus sama dengan yang tertulis di bagian "Daftar hipotesis
 (uji maju)" docs/RISET.md. Hanya entry pada atau sesudah `eval_start_utc` yang dihitung; lilin
-sebelumnya hanya pemanasan indikator. Jika data belum mencapai `eval_end_utc`, hasilnya sementara
-dan ditandai "belum final". Uji ini dinilai sekali; hasil final kedua untuk pendaftaran yang sama
-ditolak. Setiap jalan menambahkan satu baris ke data/forward_log.jsonl (hanya ditambah).
+sebelumnya hanya pemanasan indikator. Jika data belum mencapai `eval_end_utc` atau belum semua
+hipotesis final, hasilnya sementara, hanya dicetak di layar bertanda "BELUM FINAL", dan tidak
+ditulis ke log. Uji ini dinilai sekali; hasil final kedua untuk pendaftaran yang sama ditolak.
+Hanya jalan final yang menambahkan satu baris ke data/forward_log.jsonl (hanya ditambah).
 """
 
 from __future__ import annotations
@@ -32,6 +33,11 @@ from bot_core.signals import add_breakout_signals, add_signals
 
 SECTION = "Daftar hipotesis (uji maju)"
 TIMEFRAMES_MS = {"1h": 3_600_000, "4h": 14_400_000, "1d": 86_400_000}
+DEFAULT_LOG = Path("data") / "forward_log.jsonl"
+
+
+def _utcnow() -> datetime:
+    return datetime.now(UTC)
 
 
 class NoCandlesYet(ValueError):
@@ -172,12 +178,12 @@ def run(
             continue
         results[hyp["id"]] = summary(report)
         finals.append(final)
-    final_all = all(finals)
-    if final_all and final_done(log, digest):
-        raise ValueError("hasil final untuk pendaftaran ini sudah ada; uji dinilai sekali")
-    now = now or datetime.now(UTC)
+    now = now or _utcnow()
+    final_all = bool(finals) and all(finals)
     if final_all and now < parse_utc(spec["earliest_assessment_utc"]):
         final_all = False  # data lengkap tetapi belum boleh dinilai
+    if final_all and final_done(log, digest):
+        raise ValueError("hasil final untuk pendaftaran ini sudah ada; uji dinilai sekali")
     row: dict[str, Any] = {
         "ts_utc": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
         "prereg_id": spec["id"],
@@ -186,15 +192,17 @@ def run(
         "status": "final" if final_all else "belum final",
         "hasil" if final_all else "sementara": results,
     }
-    log.parent.mkdir(parents=True, exist_ok=True)
-    with log.open("a", encoding="utf-8") as f:
-        f.write(json.dumps(row, ensure_ascii=False) + "\n")
+    if final_all:
+        log.parent.mkdir(parents=True, exist_ok=True)
+        with log.open("a", encoding="utf-8") as f:
+            f.write(json.dumps(row, ensure_ascii=False) + "\n")
     return row
 
 
 def show(row: dict[str, Any]) -> None:
     print(f"{row['prereg_id']} ({row['status']}), sha256 {row['prereg_sha256'][:12]}")
-    for hid, r in (row.get("hasil") or row["sementara"]).items():
+    items = row["hasil"] if row["final"] else row["sementara"]
+    for hid, r in items.items():
         if "trade" not in r:
             print(f" {hid}: {r['status']}")
             continue
@@ -203,7 +211,10 @@ def show(row: dict[str, Any]) -> None:
             f"{r['trade']} trade, menang {r['menang_pct']:.0f}%"
         )
     if not row["final"]:
-        print("BELUM FINAL: angka di atas sementara dan tidak dihitung sebagai hasil.")
+        print(
+            "BELUM FINAL: angka di atas sementara, tidak ditulis ke log, "
+            "dan tidak dihitung sebagai hasil."
+        )
 
 
 def main() -> int:
@@ -212,7 +223,8 @@ def main() -> int:
     ap.add_argument("--prereg", required=True, type=Path)
     ap.add_argument("--csv", required=True, nargs="+", type=Path)
     ap.add_argument("--riset", type=Path, default=root / "docs" / "RISET.md")
-    ap.add_argument("--log", type=Path, default=root / "data" / "forward_log.jsonl")
+    default_log = DEFAULT_LOG if DEFAULT_LOG.is_absolute() else root / DEFAULT_LOG
+    ap.add_argument("--log", type=Path, default=default_log)
     a = ap.parse_args()
     own = root / "config" / "bot.toml"
     cfg = load_config(own if own.exists() else root / "config" / "bot.example.toml")

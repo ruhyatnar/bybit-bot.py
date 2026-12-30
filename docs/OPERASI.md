@@ -82,6 +82,28 @@ crash), lalu batalkan atau jual manual. Selama uji demo, jangan trading manual d
 
 Saat bot berhenti normal, order yang belum terisi dibatalkan otomatis (`cancel_open_orders_on_exit`).
 
+## Bot mati saat masih memegang posisi
+
+Stop spot hanya berjalan selama bot hidup, karena `stoploss_on_exchange` tidak didukung untuk spot Bybit. Saat bot mati,
+posisi tidak dijaga. Dashboard menampilkan alarm merah "Bot mati saat masih memegang posisi" di Ringkasan; tanpa
+Telegram, itu satu-satunya peringatan langsung.
+
+Langkah, berurutan:
+
+1. Cek keadaan: buka Ringkasan di dashboard atau jalankan `uv run bot status`. Catat pair, harga masuk, dan stop.
+2. Nyalakan bot lagi: `systemctl --user restart bybit-bot` atau `uv run bot run`. Ini langkah utama, karena stop kembali
+   dijaga dan penjualan tetap tercatat di database. Restart butuh sekitar 70 detik sampai aktif; selama itu stop belum
+   dijaga.
+3. Jika bot tidak bisa menyala dan harga sudah dekat atau di bawah stop: jalankan `uv run bot kill`, lalu nyalakan bot.
+   Kill switch membuat bot menutup posisi lewat jalurnya sendiri. Langkah ini **belum diuji di VPS**; uji dulu di demo
+   dan catat hasilnya sebelum mengandalkannya. Kill switch tetap aktif sampai pemilik menjalankan `uv run bot resume`.
+4. Jika langkah 2 dan 3 tidak bisa dilakukan, jual manual di Bybit (spot), catat waktu dan harga jual, lalu beri tahu
+   pemilik. Trade di database tetap terbuka. Freqtrade tidak menutupnya sendiri: ketika penjualan gagal karena saldo
+   habis, ia hanya mencari ulang order (`handle_insufficient_funds`, `freqtradebot.py` baris 661 sampai 690, dipanggil
+   di baris 1626 dan 2364). Jangan mengubah `data/` atau database secara langsung.
+
+Protections (`src/bot_engine/protections.py`) hanya menahan entry baru. Tidak satu pun dari itu menjual posisi terbuka.
+
 ## Cadangan
 
 `bot watch` membuat satu `backups/data-<waktu>.zip` per hari (UTC) dan menyimpan 14 yang terbaru. Isinya catatan

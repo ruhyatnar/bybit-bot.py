@@ -132,15 +132,17 @@ Butir lama:
 
 ## Usulan dari audit fitur Freqtrade 2026.11 (30 Des 2026)
 
-Sumber: `docs/FREQTRADE_FITUR.md` (72 fitur: 31 SUDAH, 7 SENGAJA TIDAK, 5 BELUM PERLU, 29 BELUM TIDAK PERLU). Tidak ada
+Keputusan pemilik 30 Des 2026 (direkomendasikan rig, disetujui): protections dengan nilai di bawah; log uji maju hanya berisi hasil final; prosedur manual saat bot mati tanpa Telegram; halaman Sistem dikelompokkan; identitas visual OLED dipertahankan dengan hierarki yang diperkuat. Status per butir di bawah.
+
+Sumber: `docs/FREQTRADE_FITUR.md` (72 fitur: 34 SUDAH, 7 SENGAJA TIDAK, 2 BELUM PERLU, 29 BELUM TIDAK PERLU, angka setelah protections dipasang). Tidak ada
 yang mengubah `config/bot.example.toml` atau validasi `bot_core.config` tanpa keputusan pemilik.
 
-- [ ] **Prosedur tutup posisi manual saat bot mati** (dokumen langkah di Bybit). Keputusan: cukup, atau perlu jadwal pengecekan tambahan.
-- [ ] **Peringatan "posisi terbuka, bot mati"** di `bot_engine/watch.py`: bandingkan harga publik dengan stop tersimpan dan kirim Telegram. Hanya membaca, tidak menjual. Butuh Telegram terisi.
-- [ ] **Protection `StoplossGuard`** (kunci entry setelah beberapa stop dalam lookback). Hanya menahan entry. Keputusan: `trade_limit`, `lookback_period`, `stop_duration`.
-- [ ] **Protection `MaxDrawdown`** sebagai lapisan kedua di bawah `max_total_drawdown`. Harus lebih ketat dari batas yang ada, tidak boleh melonggarkan. Keputusan: ambangnya.
-- [ ] **Protection `CooldownPeriod`** setelah keluar posisi. Keputusan: lama jeda.
-- [ ] **Protections ikut dicek di `assert_run_allowed` dan tes `ftconfig`** supaya tidak bisa dimatikan diam-diam (setelah 3 sampai 5 selesai).
+- [x] **Prosedur tutup posisi manual saat bot mati** di `docs/OPERASI.md` ("Bot mati saat masih memegang posisi"). Keputusan: cukup, tanpa jadwal tambahan. Langkah `bot kill` saat bot mati belum diuji di VPS.
+- [ ] **Peringatan "posisi terbuka, bot mati"** di `bot_engine/watch.py`: bandingkan harga publik dengan stop tersimpan dan kirim Telegram. Hanya membaca, tidak menjual. Butuh Telegram terisi; ditunda. Alarm di dashboard (Ringkasan) sudah ada.
+- [x] **Protection `StoplossGuard`** (kunci entry setelah beberapa stop dalam lookback). Hanya menahan entry. Dipasang: 2 stop dalam 24 candle mengunci entry 12 candle (`src/bot_engine/protections.py`).
+- [x] **Protection `MaxDrawdown`** sebagai lapisan kedua di bawah `max_total_drawdown`. Harus lebih ketat dari batas yang ada, tidak boleh melonggarkan. Dipasang: drawdown 5% dalam 72 candle mengunci entry 24 candle.
+- [x] **Protection `CooldownPeriod`** setelah keluar posisi. Dipasang: jeda 1 candle per pair.
+- [ ] **Protections ikut dicek di `assert_run_allowed` dan tes `ftconfig`** supaya tidak bisa dimatikan diam-diam (setelah 3 sampai 5 selesai). Sebagian: tes nilai ada di `tests/test_engine.py`, belum di `assert_run_allowed`.
 - [ ] **`lookahead-analysis` dan `recursive-analysis`** sekali jalan untuk `EmaCrossSpot` dan `BreakoutSpot`, hasil dicatat di `docs/FASE1.md`. Tanpa perubahan kode trading; jalankan saat bot tidak sibuk.
 - [ ] **Kaji `stoploss_on_exchange` untuk spot Bybit** setiap Freqtrade naik versi (cek `bybit.py` `_ft_has`). Jika didukung, nyalakan hanya setelah uji demo dan keputusan pemilik.
 

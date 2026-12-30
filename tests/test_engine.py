@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import importlib
+import importlib.util
 import json
 import subprocess
 import sys
@@ -14,9 +16,11 @@ from freqtrade.plugins.pairlist.pairlist_helpers import expand_pairlist
 from bot_core.config import ConfigError, Mode, PairMode, parse_config
 from bot_core.pairs import pair_blacklist, pairlists
 from bot_core.state import BotState, StateError, load_state, state_path
-from bot_engine import cli
+from bot_engine import cli, strategy
 from bot_engine.ftconfig import build_config, child_env
 from bot_engine.guard import TradingGuard, assert_run_allowed, pnl_after_tax
+from bot_engine.protections import PROTECTIONS
+from bot_engine.strategy import GuardedSpotStrategy
 from helpers import (
     BREAKOUT,
     EXAMPLE,
@@ -539,3 +543,58 @@ def test_compare_refuses_trend_strategy_instead_of_reporting_ema(project, capsys
     project(TREND)
     assert cli.main(["compare"]) == 2
     assert "TrendSpot" in capsys.readouterr().err
+
+
+def test_protections_methods_exist_in_freqtrade():
+    method_modules = {
+        "StoplossGuard": "stoploss_guard",
+        "MaxDrawdown": "max_drawdown_protection",
+        "CooldownPeriod": "cooldown_period",
+    }
+    assert PROTECTIONS
+    for entry in PROTECTIONS:
+        method = entry["method"]
+        assert method in method_modules
+        mod = importlib.import_module(f"freqtrade.plugins.protections.{method_modules[method]}")
+        cls = getattr(mod, method)
+        assert isinstance(cls, type)
+
+
+def test_protections_bounds_are_safe():
+    has_drawdown = False
+    for entry in PROTECTIONS:
+        assert entry["stop_duration_candles"] >= 1
+        if "lookback_period_candles" in entry:
+            assert entry["lookback_period_candles"] >= 1
+        if "max_allowed_drawdown" in entry:
+            has_drawdown = True
+            assert 0 < entry["max_allowed_drawdown"] <= 0.10
+    assert has_drawdown
+
+
+def test_strategy_and_subclasses_use_protections():
+    assert GuardedSpotStrategy.protections == PROTECTIONS
+
+    subclasses: list[type[GuardedSpotStrategy]] = [
+        obj
+        for obj in vars(strategy).values()
+        if isinstance(obj, type)
+        and issubclass(obj, GuardedSpotStrategy)
+        and obj is not GuardedSpotStrategy
+    ]
+    for path in sorted((ROOT / "user_data" / "strategies").glob("*.py")):
+        spec = importlib.util.spec_from_file_location(f"_test_strat_{path.stem}", path)
+        assert spec is not None and spec.loader is not None
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        subclasses.extend(
+            obj
+            for obj in vars(mod).values()
+            if isinstance(obj, type)
+            and issubclass(obj, GuardedSpotStrategy)
+            and obj is not GuardedSpotStrategy
+        )
+
+    assert subclasses
+    for cls in subclasses:
+        assert cls.protections == PROTECTIONS

@@ -29,23 +29,16 @@ export function showSystem(data) {
     hbNode.textContent = 'Belum ada kabar';
   }
 
-  appendFacts($('sys-status-facts'), [
-    ['Mode', MODES[data.mode] || data.mode, data.mode === 'live' ? 'down' : ''],
-    ['Status', statusText, data.kill_switch ? 'down' : ''],
-    ['Heartbeat terakhir', hbNode, ''],
-    [
-      'Kill switch',
-      data.kill_switch ? `Aktif (${data.kill_reason || 'dinyalakan manual'})` : 'Mati',
-      data.kill_switch ? 'down' : '',
-    ],
-  ]);
-
   appendFacts($('sys-config-facts'), [
+    ['Mode', MODES[data.mode] || data.mode, data.mode === 'live' ? 'down' : ''],
     ['Strategi', data.strategy_name || '-', 'mono'],
     ['Timeframe', data.timeframe || '-', 'mono'],
+    ['Modal', `${number(data.capital_usdt, 2)} USDT`, 'mono'],
+  ]);
+
+  appendFacts($('sys-market-facts'), [
     ['Mode pair', data.pair_mode === 'trending' ? 'Trending (dinamis)' : data.pair_mode || '-', ''],
     ['Pair konfigurasi', data.pair || '-', 'mono'],
-    ['Modal', `${number(data.capital_usdt, 2)} USDT`, 'mono'],
   ]);
 
   const risk = data.risk || {};
@@ -67,6 +60,16 @@ export function showSystem(data) {
       'Pajak penjualan',
       typeof risk.sell_tax_rate === 'number' ? `${percent(risk.sell_tax_rate, 2)} (PMK 50/2025)` : '-',
       'mono',
+    ],
+  ]);
+
+  appendFacts($('sys-status-facts'), [
+    ['Status', statusText, data.kill_switch ? 'down' : ''],
+    ['Heartbeat terakhir', hbNode, ''],
+    [
+      'Kill switch',
+      data.kill_switch ? `Aktif (${data.kill_reason || 'dinyalakan manual'})` : 'Mati',
+      data.kill_switch ? 'down' : '',
     ],
   ]);
 

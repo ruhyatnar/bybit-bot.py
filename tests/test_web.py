@@ -452,6 +452,45 @@ def test_signal_reasons_markup_has_heading_and_no_inline_scripts(client):
     assert "hidden" in tags["signal-reasons-empty"]
 
 
+def test_system_view_groups_sections_with_headings_and_no_inline_scripts(client):
+    html = client.get("/").text
+    assert re.findall(r"<script(?![^>]*\bsrc=)[^>]*>", html) == []
+
+    system = html.split('id="view-system"')[1].split("</main>")[0]
+    headings = [
+        ("sys-h-mode", "Mode dan strategi"),
+        ("sys-h-pasar", "Pasar"),
+        ("sys-h-risiko", "Aturan risiko"),
+        ("sys-h-status", "Status bot"),
+        ("sys-h-cadangan", "Cadangan dan order orphan"),
+    ]
+    positions = []
+    for heading_id, title in headings:
+        assert f'<section class="panel" aria-labelledby="{heading_id}">' in system
+        heading_markup = f'<h2 id="{heading_id}">{title}</h2>'
+        assert heading_markup in system
+        positions.append(system.index(heading_markup))
+    assert positions == sorted(positions)
+
+    tags = Tags(html).by_id
+    for heading_id, _ in headings:
+        assert tags[heading_id]["tag"] == "h2"
+    for facts_id in (
+        "sys-config-facts",
+        "sys-market-facts",
+        "sys-risk-facts",
+        "sys-status-facts",
+        "sys-backup-facts",
+        "sys-orphan-facts",
+    ):
+        assert tags[facts_id]["tag"] == "dl"
+    assert tags["sys-backup-empty"]["tag"] == "p"
+
+    body = system.split('id="system-body"')[1]
+    assert "<button" not in body
+    assert "<article" not in body
+
+
 def stylesheets(html: str) -> list[str]:
     return re.findall(r'<link rel="stylesheet" href="([^"]+)"', html)
 

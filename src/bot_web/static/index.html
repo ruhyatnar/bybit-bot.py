@@ -479,32 +479,33 @@
         <p class="empty" id="system-empty">Memuat informasi sistem...</p>
 
         <div id="system-body" class="system-grid" hidden>
-          <article class="panel">
-            <h2>Status dan operasi</h2>
-            <dl class="facts" id="sys-status-facts"></dl>
-          </article>
-
-          <article class="panel">
-            <h2>Konfigurasi strategi</h2>
+          <section class="panel" aria-labelledby="sys-h-mode">
+            <h2 id="sys-h-mode">Mode dan strategi</h2>
             <dl class="facts" id="sys-config-facts"></dl>
-          </article>
+          </section>
 
-          <article class="panel">
-            <h2>Aturan risiko dan biaya</h2>
+          <section class="panel" aria-labelledby="sys-h-pasar">
+            <h2 id="sys-h-pasar">Pasar</h2>
+            <dl class="facts" id="sys-market-facts"></dl>
+          </section>
+
+          <section class="panel" aria-labelledby="sys-h-risiko">
+            <h2 id="sys-h-risiko">Aturan risiko</h2>
             <dl class="facts" id="sys-risk-facts"></dl>
-          </article>
+          </section>
 
-          <article class="panel">
-            <h2>Cadangan terakhir</h2>
-            <dl class="facts" id="sys-backup-facts" hidden></dl>
+          <section class="panel" aria-labelledby="sys-h-status">
+            <h2 id="sys-h-status">Status bot</h2>
+            <dl class="facts" id="sys-status-facts"></dl>
+          </section>
+
+          <section class="panel" aria-labelledby="sys-h-cadangan">
+            <h2 id="sys-h-cadangan">Cadangan dan order orphan</h2>
             <p class="empty muted" id="sys-backup-empty" hidden>Belum ada file cadangan yang tercatat.</p>
-          </article>
-
-          <article class="panel">
-            <h2>Order orphan</h2>
+            <dl class="facts" id="sys-backup-facts" hidden></dl>
             <dl class="facts" id="sys-orphan-facts"></dl>
             <p class="muted">Order di bursa yang tidak tercatat di bot (24 jam terakhir). Bot hanya memperingatkan; periksa dan tangani manual.</p>
-          </article>
+          </section>
         </div>
       </section>
     </main>

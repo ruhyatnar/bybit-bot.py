@@ -40,6 +40,10 @@ Dipakai sebatas referensi pola tata letak dan interaksi, tanpa menyalin kode:
 - `DmdMr/mt5-web-trading-journal` — lisensi belum diperiksa
 - `thraizz/freqtrade-dashboard` — lisensi belum diperiksa
 
+## Identitas visual (30 Des 2026)
+
+Identitas tetap: palet OLED gelap, Fira Sans, dan satu aksen amber (`--warn`) yang hanya muncul saat batas rugi mendekati dan selalu disertai teks. Hierarki diperkuat dengan judul status yang lebih besar (`clamp`, sampai 2,5rem di layar lebar) dan kelompok berlabel di halaman Sistem, bukan dengan warna atau dekorasi baru. Tidak ada gradasi, glow, atau ikon hiasan baru. Tabel sinyal di layar di bawah 640px disusun dua kolom per kartu supaya kartu lebih pendek.
+
 ## Arsitektur B+C (5 halaman, Hash Routing)
 
 Dashboard memakai HTML, CSS, dan JavaScript polos tanpa bundler, tanpa Node server, dan tanpa panggilan CDN eksternal. Semua aset disimpan lokal di `src/bot_web/static/vendor/` (`fira-sans-latin-400-normal.woff2`, `fira-sans-latin-600-normal.woff2`, `lightweight-charts-5.4.0.js`).
@@ -56,7 +60,7 @@ Tautan aktif ditandai `aria-current="page"`, latar `--surface-alt`, garis aksen 
 | `#/trade` | Trade | Ringkasan satu panel dengan empat fakta (trade selesai, menang/kalah, win rate, total hasil bersih; bukan kartu seragam), grafik laba/rugi kumulatif (`BaselineSeries`), dan tabel trade selesai dengan tata letak kartu di layar sempit (< 640px) serta paginasi bertahap. |
 | `#/pasar` | Pasar | Daftar chip whitelist aktif saat ini, tabel ringkasan per pasar dengan filter teks (hanya tabel ini yang difilter; klik pasar untuk membuka grafiknya di `#/`), dan tabel riwayat perubahan whitelist dari `/api/pairs`. |
 | `#/sinyal` | Sinyal | Panel alasan penolakan (dihitung dari sinyal yang dimuat, maks. 200 dari API), filter `Semua` / `Diterima` / `Ditolak` dengan jumlah nyata, tabel jurnal sinyal (waktu, pair, keputusan, alasan, stake, harga, stop, `shadow_p_up` yang tampil `-` saat `null`), dan catatan jujur bahwa Fase 3 ditunda sehingga `shadow_p_up` hanya untuk pengamatan. |
-| `#/sistem` | Sistem | Konfigurasi dan status hanya-baca dari `/api/system`: mode, strategi, timeframe, mode pair, pair konfigurasi, modal, aturan risiko (`risk_per_trade`, `max_daily_loss`, `max_total_drawdown`, `max_open_positions`, `fee_rate`, `sell_tax_rate`), heartbeat terakhir, status kill switch, cadangan terakhir, dan order orphan (pemeriksaan terakhir, jumlah, daftar; hanya peringatan). |
+| `#/sistem` | Sistem | Dikelompokkan dalam lima bagian (Mode dan strategi, Pasar, Aturan risiko, Status bot, Cadangan dan order orphan). Konfigurasi dan status hanya-baca dari `/api/system`: mode, strategi, timeframe, mode pair, pair konfigurasi, modal, aturan risiko (`risk_per_trade`, `max_daily_loss`, `max_total_drawdown`, `max_open_positions`, `fee_rate`, `sell_tax_rate`), heartbeat terakhir, status kill switch, cadangan terakhir, dan order orphan (pemeriksaan terakhir, jumlah, daftar; hanya peringatan). |
 
 ## Token warna dan tema
 

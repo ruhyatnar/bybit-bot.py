@@ -1,6 +1,7 @@
 import hashlib
 import json
 import shutil
+import sys
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -103,6 +104,7 @@ def test_unfinished_data_is_not_final(tmp_path):
     row = f.run(prereg, csvs, riset, log, CFG, now=AFTER)
     assert row["final"] is False and row["status"] == "belum final"
     assert "hasil" not in row and set(row["sementara"]) == {"H1", "H2", "H3"}
+    assert not log.exists()
 
 
 def test_complete_data_is_final_once(tmp_path):
@@ -117,16 +119,18 @@ def test_too_early_to_assess_is_not_final(tmp_path):
     prereg, csvs, riset, log = setup(tmp_path)
     row = f.run(prereg, csvs, riset, log, CFG, now=datetime(2027, 3, 31, tzinfo=UTC))
     assert row["final"] is False
+    assert not log.exists()
 
 
 def test_log_is_appended_not_overwritten(tmp_path):
-    prereg, csvs, riset, log = setup(tmp_path, last=END - 30 * 86_400_000)
+    prereg, csvs, riset, log = setup(tmp_path)
     log.parent.mkdir()
     log.write_text('{"lama": 1}\n', encoding="utf-8")
     f.run(prereg, csvs, riset, log, CFG, now=AFTER)
-    f.run(prereg, csvs, riset, log, CFG, now=AFTER)
     lines = log.read_text(encoding="utf-8").splitlines()
-    assert len(lines) == 3 and json.loads(lines[0]) == {"lama": 1}
+    assert len(lines) == 2
+    assert json.loads(lines[0]) == {"lama": 1}
+    assert json.loads(lines[1])["final"] is True
 
 
 def test_costs_must_match_registration(tmp_path):
@@ -143,3 +147,79 @@ def test_no_candle_after_start_yet_is_not_final(tmp_path):
     row = f.run(prereg, csvs, riset, log, CFG, now=AFTER)
     assert row["final"] is False
     assert row["sementara"]["H1"] == {"status": "belum ada data"}
+    assert not log.exists()
+
+
+def test_preliminary_run_does_not_add_log_line_and_prints_belum_final(
+    tmp_path, monkeypatch, capsys
+):
+    prereg, csvs, riset, log = setup(tmp_path, last=END - 30 * 86_400_000)
+    log.parent.mkdir()
+    log.write_text('{"lama": 1}\n', encoding="utf-8")
+    monkeypatch.setattr(f, "DEFAULT_LOG", log)
+    monkeypatch.setattr(f, "project_root", lambda: tmp_path)
+    monkeypatch.setattr(f, "load_config", lambda _: CFG)
+    monkeypatch.setattr(f, "_utcnow", lambda: AFTER)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "forward_test.py",
+            "--prereg",
+            str(prereg),
+            "--csv",
+            str(csvs[0]),
+            str(csvs[1]),
+            "--riset",
+            str(riset),
+        ],
+    )
+
+    assert f.main() == 0
+    out = capsys.readouterr().out
+    assert "BELUM FINAL" in out
+    assert log.read_text(encoding="utf-8").splitlines() == ['{"lama": 1}']
+
+
+def test_partial_hypotheses_final_does_not_write_log(tmp_path, capsys):
+    prereg, csvs, riset, log = setup(tmp_path)
+    # Hanya kirim CSV 4h yang sudah lengkap (H1 dan H3 final), tanpa CSV 1d (H2 belum final).
+    row = f.run(prereg, [csvs[0]], riset, log, CFG, now=AFTER)
+    f.show(row)
+    out = capsys.readouterr().out
+    assert row["final"] is False
+    assert "BELUM FINAL" in out
+    assert not log.exists()
+
+
+def test_final_run_adds_exactly_one_log_line(tmp_path, monkeypatch, capsys):
+    prereg, csvs, riset, log = setup(tmp_path)
+    monkeypatch.setattr(f, "DEFAULT_LOG", log)
+    monkeypatch.setattr(f, "project_root", lambda: tmp_path)
+    monkeypatch.setattr(f, "load_config", lambda _: CFG)
+    monkeypatch.setattr(f, "_utcnow", lambda: AFTER)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "forward_test.py",
+            "--prereg",
+            str(prereg),
+            "--csv",
+            str(csvs[0]),
+            str(csvs[1]),
+            "--riset",
+            str(riset),
+        ],
+    )
+
+    assert f.main() == 0
+    out = capsys.readouterr().out
+    assert "BELUM FINAL" not in out
+    lines = log.read_text(encoding="utf-8").splitlines()
+    assert len(lines) == 1
+    saved = json.loads(lines[0])
+    assert saved["final"] is True
+    assert saved["status"] == "final"
+    assert set(saved["hasil"]) == {"H1", "H2", "H3"}
+    assert "sementara" not in saved

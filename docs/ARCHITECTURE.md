@@ -27,7 +27,7 @@ research/ dan bot-agent: data historis saja, tanpa kunci Bybit → models/lgbm.t
 | Lapisan | Pilihan | Alasan | Alternatif |
 | --- | --- | --- | --- |
 | Engine, backtest, koneksi Bybit | Freqtrade 2026.11 + CCXT 4.5.99 | Rilis stabil tiap bulan, Bybit didukung resmi termasuk demo, sudah ada Telegram, SQLite, hyperopt, dan FreqAI | NautilusTrader 2 (Python), setelah versi final keluar |
-| Risiko | `bot_core.risk` + `bot_engine.guard` | Aturan terpisah dari strategi dan diuji sendiri | Protections bawaan Freqtrade sebagai lapisan kedua |
+| Risiko | `bot_core.risk` + `bot_engine.guard` | Aturan terpisah dari strategi dan diuji sendiri | Protections bawaan Freqtrade sebagai lapisan kedua (`bot_engine.protections`) |
 | Data riset | CSV/Feather + pandas | Format yang sama dengan Freqtrade | Polars, DuckDB |
 | Data operasional | SQLite (bawaan Freqtrade) | Cukup untuk satu bot, mudah dicadangkan | PostgreSQL |
 | ML | LightGBM + scikit-learn + Optuna | Latih dan jalankan di bahasa yang sama, tanpa ekspor ONNX | FreqAI untuk latih ulang otomatis |

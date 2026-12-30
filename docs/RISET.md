@@ -141,10 +141,19 @@ per order dan pajak penjualan 1% (`risk.sell_tax_rate`) ikut dihitung; modal 1.0
 Ketentuan:
 
 - Uji ini dilakukan **sekali**, setelah 1 Apr 2027. Hasil final kedua untuk pendaftaran yang sama ditolak oleh skrip.
-  Sebelum itu skrip hanya menulis hasil sementara berlabel "belum final" ke `data/forward_log.jsonl` (hanya ditambah).
+  Sebelum itu skrip hanya mencetak hasil sementara bertanda "BELUM FINAL"; hasil sementara tidak ditulis ke `data/forward_log.jsonl` (keputusan 30 Des 2026).
 - Memilih yang terbaik dari ketiga kandidat tidak dihitung sebagai bukti. Ketiganya dilaporkan apa adanya.
 - Jalankan: `.venv/bin/python research/forward_test.py --prereg research/prereg/fase3-uji-maju.json --csv data/BTCUSDT_4h.csv data/BTCUSDT_1d.csv`.
 - Hasil masa lalu tidak menjamin hasil berikutnya.
+
+## Keputusan 30 Des 2026: log uji maju hanya berisi hasil final
+
+Pemilik memutuskan bahwa `data/forward_log.jsonl` hanya boleh berisi hasil final. Jika data belum
+mencapai `eval_end_utc`, belum melewati `earliest_assessment_utc`, atau belum semua hipotesis final,
+`research/forward_test.py` tetap mencetak hasilnya di layar dengan penanda jelas `BELUM FINAL` dan
+tidak menulis baris apa pun ke `data/forward_log.jsonl`. Hanya jalan final yang menambahkan tepat
+satu baris ke log tersebut. Alasannya: log uji maju tidak tercemar hasil sementara, sedangkan hasil
+sementara tetap terlihat di layar saat dipantau.
 
 ## Jurnal sinyal (`data/signals.<mode>.jsonl`)
 

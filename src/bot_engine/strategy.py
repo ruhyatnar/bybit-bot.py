@@ -35,6 +35,7 @@ from bot_core.state import (
 )
 
 from .guard import TradingGuard, assert_run_allowed, pnl_after_tax
+from .protections import PROTECTIONS
 
 logger = logging.getLogger("bot.strategy")
 CHART_CANDLES = 500
@@ -52,6 +53,7 @@ class GuardedSpotStrategy(IStrategy):
     # stop yang lebih jauh dari ini; ukuran posisi sudah dihitung dari jarak stop yang sebenarnya.
     stoploss = -0.15
     use_custom_stoploss = True
+    protections = PROTECTIONS
     use_exit_signal = True
     exit_profit_only = False
     process_only_new_candles = True

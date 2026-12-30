@@ -21,9 +21,8 @@ sebaiknya ada), **TIDAK PERLU** (belum ada dan tidak dibutuhkan).
    (`src/bot_engine/ftconfig.py:54`). Akibatnya stop (`custom_stoploss` di
    `src/bot_engine/strategy.py:428`) hanya berjalan **selama bot hidup**: kejadian 29 Des 2026 (VVV/USDT
    di bawah stop saat bot mati, `docs/DEMO_LOG.md`). Ini sudah tercatat sebagai prasyarat Fase 4.
-2. **Protections bawaan (`StoplossGuard`, `MaxDrawdown`, `CooldownPeriod`, `LowProfitPairs`) belum dipakai.**
-   Atribut `protections` strategi kosong (`strategy/interface.py:131`) dan tidak diisi di
-   `GuardedSpotStrategy`. Batas rugi harian 2%, total 10%, dan kill switch dijalankan `RiskGuard`
+2. **Protections `StoplossGuard`, `MaxDrawdown`, dan `CooldownPeriod` sudah dipasang (30 Des 2026)** di `src/bot_engine/protections.py`, lewat atribut `protections` di `GuardedSpotStrategy`. `LowProfitPairs` tidak dipakai (lihat tabel).
+   Sebelumnya atribut `protections` strategi kosong (`strategy/interface.py:131`). Batas rugi harian 2%, total 10%, dan kill switch dijalankan `RiskGuard`
    (`src/bot_core/risk.py`) lewat `custom_stake_amount` dan `confirm_trade_entry`. Protections hanya
    menahan entry (membuat kunci pair/global); tidak menjual posisi terbuka.
 3. Perlindungan yang berlaku saat bot mati hanya bisa dari sisi bursa atau manusia (lihat usulan 1 dan 2
@@ -37,9 +36,9 @@ Dihitung dari baris tabel di bawah (satu baris = satu fitur atau kelompok kecil)
 
 | Status | Jumlah |
 |---|---|
-| SUDAH | 31 |
+| SUDAH | 34 |
 | SENGAJA TIDAK | 7 |
-| BELUM, PERLU | 5 |
+| BELUM, PERLU | 2 |
 | BELUM, TIDAK PERLU | 29 |
 | Total | 72 |
 
@@ -93,9 +92,9 @@ Dihitung dari baris tabel di bawah (satu baris = satu fitur atau kelompok kecil)
 
 | Fitur | Status | Keterangan |
 |---|---|---|
-| `StoplossGuard` | BELUM, PERLU | Usulan 3: kunci entry setelah beberapa stop berturut-turut |
-| `MaxDrawdown` | BELUM, PERLU | Usulan 4: lapisan kedua di luar `RiskGuard`; hanya bisa memperketat |
-| `CooldownPeriod` | BELUM, PERLU | Usulan 5: jeda setelah keluar, mencegah masuk-keluar beruntun |
+| `StoplossGuard` | SUDAH | `src/bot_engine/protections.py`: 2 stop dalam 24 candle mengunci entry semua pair selama 12 candle |
+| `MaxDrawdown` | SUDAH | `protections.py`: drawdown 5% dalam 72 candle mengunci entry 24 candle; lapisan kedua di luar `RiskGuard` |
+| `CooldownPeriod` | SUDAH | `protections.py`: jeda 1 candle per pair setelah keluar |
 | `LowProfitPairs` | BELUM, TIDAK PERLU | Hanya satu pair; menilai kualitas pair, bukan batas rugi |
 | Batas rugi harian dan total, kill switch | SUDAH (buatan sendiri) | `risk.py`, `guard.TradingGuard.tick/stake`, file KILL |
 
@@ -166,6 +165,8 @@ Dihitung dari baris tabel di bawah (satu baris = satu fitur atau kelompok kecil)
 | `bot_name`, `db_url` per mode | SUDAH | `ftconfig.py:33,67` |
 
 ## Usulan plan (urut prioritas)
+
+Status 30 Des 2026: usulan 3, 4, dan 5 sudah dipasang (`src/bot_engine/protections.py`, tes di `tests/test_engine.py`). Usulan 6 sebagian: tes nilai ada, belum di `assert_run_allowed` dan `ftconfig`. Usulan 1 sudah ditulis sebagai prosedur manual di `docs/OPERASI.md`. Usulan 2 (Telegram), 7, dan 8 belum.
 
 Tidak ada yang mengubah nilai di `config/bot.example.toml` atau validasi `bot_core.config`.
 

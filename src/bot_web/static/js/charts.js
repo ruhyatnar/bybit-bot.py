@@ -29,6 +29,7 @@ export function chartOptions(digits = 2) {
       borderColor: color('line'),
       timeVisible: true,
       secondsVisible: false,
+      rightOffset: RIGHT_PAD,
       tickMarkFormatter: axisTime,
     },
     localization: {
