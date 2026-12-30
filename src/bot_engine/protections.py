@@ -5,6 +5,8 @@ Hanya menahan pembelian baru; posisi terbuka tetap dijaga dan bisa dijual.
 
 from typing import Any
 
+from bot_core.config import ConfigError
+
 # Nilai disetujui pemilik, 30 Des 2026. Jangan dilonggarkan tanpa keputusan baru.
 PROTECTIONS: list[dict[str, Any]] = [
     # Jeda 1 candle (1 jam) per pair setelah keluar dari posisi.
@@ -26,3 +28,11 @@ PROTECTIONS: list[dict[str, Any]] = [
         "max_allowed_drawdown": 0.05,
     },
 ]
+
+
+def assert_protections_pinned(strategy_protections: Any) -> None:
+    """Pastikan daftar protections strategi sama persis dengan nilai terkunci."""
+    if strategy_protections != PROTECTIONS:
+        raise ConfigError(
+            "protections strategi tidak sesuai nilai terkunci di bot_engine.protections"
+        )

@@ -33,8 +33,11 @@ class BotState:
     killed: bool = False
     kill_reason: str = ""
     updated_at: float = 0.0
+    stopped: bool = False
 
     def running(self, now: float | None = None) -> bool:
+        if self.stopped:
+            return False
         return (time.time() if now is None else now) - self.updated_at < HEARTBEAT_LIMIT_S
 
     def save(self, path: Path) -> None:
@@ -55,9 +58,17 @@ def load_state(path: Path) -> BotState | None:
         return None
     try:
         raw = json.loads(path.read_text(encoding="utf-8"))
-        state = BotState(**{f.name: raw[f.name] for f in fields(BotState)})
+        if not isinstance(raw, dict):
+            raise TypeError("isi state bukan objek JSON")
+        data = {f.name: raw[f.name] for f in fields(BotState) if f.name != "stopped"}
+        data["stopped"] = raw.get("stopped", False)
+        state = BotState(**data)
         numbers = (state.pnl, state.baseline_pnl, state.day_start_pnl, state.updated_at)
-        if not all(math.isfinite(x) for x in numbers) or not isinstance(state.killed, bool):
+        if (
+            not all(math.isfinite(x) for x in numbers)
+            or not isinstance(state.killed, bool)
+            or not isinstance(state.stopped, bool)
+        ):
             raise ValueError("nilai tidak masuk akal")
     except (ValueError, KeyError, TypeError) as e:
         raise StateError(f"{path.name} rusak ({e}); periksa sebelum menjalankan bot") from e

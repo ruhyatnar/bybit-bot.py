@@ -598,3 +598,53 @@ def test_strategy_and_subclasses_use_protections():
     assert subclasses
     for cls in subclasses:
         assert cls.protections == PROTECTIONS
+
+
+def test_protections_values_are_pinned():
+    assert PROTECTIONS == [
+        {"method": "CooldownPeriod", "stop_duration_candles": 1},
+        {
+            "method": "StoplossGuard",
+            "lookback_period_candles": 24,
+            "trade_limit": 2,
+            "stop_duration_candles": 12,
+            "only_per_pair": False,
+        },
+        {
+            "method": "MaxDrawdown",
+            "lookback_period_candles": 72,
+            "trade_limit": 3,
+            "stop_duration_candles": 24,
+            "max_allowed_drawdown": 0.05,
+        },
+    ]
+
+
+def test_assert_protections_pinned():
+    from copy import deepcopy
+
+    from bot_engine.protections import assert_protections_pinned
+
+    assert_protections_pinned(PROTECTIONS)
+    assert_protections_pinned(deepcopy(PROTECTIONS))
+
+    with pytest.raises(ConfigError):
+        assert_protections_pinned([])
+
+    tampered = deepcopy(PROTECTIONS)
+    tampered[0]["stop_duration_candles"] = 2
+    with pytest.raises(ConfigError):
+        assert_protections_pinned(tampered)
+
+
+def test_bot_start_checks_pinned_protections():
+    from copy import deepcopy
+
+    inst = object.__new__(GuardedSpotStrategy)
+    inst.bot_start()
+
+    tampered = deepcopy(PROTECTIONS)
+    tampered[2]["max_allowed_drawdown"] = 0.20
+    inst.protections = tampered
+    with pytest.raises(ConfigError):
+        inst.bot_start()

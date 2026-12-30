@@ -35,7 +35,7 @@ from bot_core.state import (
 )
 
 from .guard import TradingGuard, assert_run_allowed, pnl_after_tax
-from .protections import PROTECTIONS
+from .protections import PROTECTIONS, assert_protections_pinned
 
 logger = logging.getLogger("bot.strategy")
 CHART_CANDLES = 500
@@ -248,6 +248,10 @@ class GuardedSpotStrategy(IStrategy):
             self.dp.send_msg(f"KILL SWITCH aktif: {self.guard.state.kill_reason}", always_send=True)
         if self.trading:
             self._update_live_chart(now, known, [t.pair for t in trades if t.is_open])
+
+    def bot_start(self, **kwargs: Any) -> None:
+        assert_protections_pinned(self.protections)
+        super().bot_start(**kwargs)
 
     def bot_loop_start(self, current_time: datetime, **kwargs: Any) -> None:
         self.guard.ready = False  # tick yang gagal = tidak ada entry di putaran ini

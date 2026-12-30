@@ -161,13 +161,32 @@ def cmd_compare(args: argparse.Namespace) -> int:
 def cmd_run(args: argparse.Namespace) -> int:
     root, cfg, env = load_project()
     mode = resolve_mode(cfg, env.get)
-    state = load_state(state_path(root, mode))
+    path = state_path(root, mode)
+    state = load_state(path)
     if state and state.running():
         raise ConfigError(f"bot mode {mode} sepertinya sudah berjalan")
     if kill_path(root).exists() or (state and state.killed):
         print("PERHATIAN: kill switch masih aktif; bot tidak akan membuka posisi baru.")
+    if state:
+        # Sebelum proses anak memuat state. Heartbeat baru menahan start kedua sejak detik ini.
+        state.stopped, state.updated_at = False, time.time()
+        state.save(path)
     print(f"bot: mode {mode}, pasar {_market(cfg)}")
-    return _run_freqtrade(root, cfg, mode, env, ["trade", "--strategy", cfg.strategy_name])
+    try:
+        return _run_freqtrade(root, cfg, mode, env, ["trade", "--strategy", cfg.strategy_name])
+    finally:
+        _mark_stopped(path)
+
+
+def _mark_stopped(path: Path) -> None:
+    """Tandai berhenti setelah Freqtrade selesai, supaya start berikutnya tidak menunggu."""
+    try:
+        state = load_state(path)
+    except StateError:
+        return
+    if state is not None:
+        state.stopped = True
+        state.save(path)
 
 
 def cmd_status(args: argparse.Namespace) -> int:

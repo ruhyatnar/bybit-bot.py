@@ -103,3 +103,92 @@ Konfigurasi yang dipakai: `timeframe = "4h"`, `strategy_name = "BreakoutSpot"`.
 
 Hitungan 4 minggu demo untuk strategi ini mulai dari saat itu. Dengan sekitar 7 trade per tahun, 4 minggu bisa
 lewat tanpa satu trade pun, sehingga syarat Fase 2 "semua stop jalan" belum tentu teruji.
+
+## Lookahead dan recursive analysis (30 Des 2026)
+
+### Tujuan
+
+Memastikan strategi `EmaCrossSpot` dan `BreakoutSpot` tidak mengandung bias melihat ke depan (lookahead bias)
+maupun bias indikator rekursif (perbedaan nilai indikator saat jumlah lilin awal berubah), dengan membatasi
+data hanya sebelum batas uji akhir proyek (`23 Nov 2025 00:00 UTC`), yaitu rentang `20250601-20251122`.
+
+### Hasil pengecekan prasyarat
+
+- **Kemampuan Freqtrade:** `freqtrade 2026.11` (Python 3.13.5) di `.venv/bin/freqtrade` menyediakan subperintah
+  `lookahead-analysis` dan `recursive-analysis`.
+- **Strategi di `user_data/strategies/`:** `EmaCrossSpot` (`EmaCrossSpot.py:12`, mewarisi `timeframe = "1h"`)
+  dan `BreakoutSpot` (`BreakoutSpot.py:15`, `timeframe = "4h"`).
+- **Ketersediaan data OHLCV (`user_data/data/bybit/`):** data belum ada (0 berkas `1h`, 0 berkas `4h`, 0 pair).
+  Di direktori `data/` milik proyek hanya terdapat berkas CSV riset (`BTCUSDT_1d.csv` 2.000 baris,
+  `BTCUSDT_1h.csv` 17.520 baris, `BTCUSDT_1h_5th.csv` 43.800 baris, `BTCUSDT_4h.csv` 12.000 baris) yang bukan
+  format OHLCV Freqtrade di `user_data/data/bybit/`.
+- **Memori sistem (`free -m`):** total 1973 MB; memori `available` tercatat 454, 457, 480, dan 489 MB pada
+  empat pengecekan (used 1484 sampai 1518 MB; swap terpakai 1750 sampai 1778 MB dari 4095 MB). Karena
+  `available` berada di bawah batas aman 500 MB sementara bot demo sedang aktif, pengunduhan data dan
+  eksekusi analisis **tidak dijalankan**.
+
+### Hasil per strategi
+
+Rentang target: `20250601-20251122` (berakhir sebelum `23 Nov 2025 00:00 UTC`). Pair dengan data OHLCV di
+`user_data/data/bybit/`: tidak ada (0 pair).
+
+| Strategi | Jenis analisis | Status | Hasil angka (`has_bias`, indikator bias, selisih recursive) |
+| --- | --- | --- | --- |
+| `EmaCrossSpot` | `lookahead-analysis` | Tidak dijalankan (prasyarat gagal) | Belum tersedia (data belum ada; `available` < 500 MB) |
+| `EmaCrossSpot` | `recursive-analysis` | Tidak dijalankan (prasyarat gagal) | Belum tersedia (data belum ada; `available` < 500 MB) |
+| `BreakoutSpot` | `lookahead-analysis` | Tidak dijalankan (prasyarat gagal) | Belum tersedia (data belum ada; `available` < 500 MB) |
+| `BreakoutSpot` | `recursive-analysis` | Tidak dijalankan (prasyarat gagal) | Belum tersedia (data belum ada; `available` < 500 MB) |
+
+### Perintah untuk dijalankan saat prasyarat terpenuhi
+
+Jalankan hanya ketika `free -m` menunjukkan `available >= 500 MB`, satu per satu (bukan paralel), dengan
+pembatas sumber daya `systemd-run` agar bot yang sedang berjalan tidak terganggu.
+
+1. Unduh data OHLCV sebelum `23 Nov 2025 00:00 UTC` ke `user_data/data/bybit/` (tambahkan `4h` bila ingin
+   menguji `BreakoutSpot` di timeframe bawaannya):
+
+```bash
+systemd-run --user --scope -p MemoryMax=450M -p CPUQuota=50% nice -n 19 timeout 900 \
+  .venv/bin/freqtrade download-data --exchange bybit --pairs BTC/USDT \
+  --timeframes 1h --timerange 20250601-20251122 --datadir user_data/data/bybit
+```
+
+2. Siapkan konfigurasi minimal tanpa kunci API di `/tmp/rig-fase1/config.json` (`exchange.name = "bybit"`,
+   `dry_run = true`, `stake_currency = "USDT"`, `timeframe = "1h"`, `pairlists` dengan `StaticPairList`,
+   `pair_whitelist` sesuai pair yang datanya tersedia, serta `entry_pricing` dan `exit_pricing`).
+
+3. Jalankan analisis satu per satu:
+
+```bash
+systemd-run --user --scope -p MemoryMax=450M -p CPUQuota=50% nice -n 19 timeout 900 \
+  .venv/bin/freqtrade lookahead-analysis -c /tmp/rig-fase1/config.json \
+  --strategy EmaCrossSpot --strategy-path user_data/strategies \
+  --datadir user_data/data/bybit --timerange 20250601-20251122 --timeframe 1h
+
+systemd-run --user --scope -p MemoryMax=450M -p CPUQuota=50% nice -n 19 timeout 900 \
+  .venv/bin/freqtrade recursive-analysis -c /tmp/rig-fase1/config.json \
+  --strategy EmaCrossSpot --strategy-path user_data/strategies \
+  --datadir user_data/data/bybit --timerange 20250601-20251122 --timeframe 1h
+
+systemd-run --user --scope -p MemoryMax=450M -p CPUQuota=50% nice -n 19 timeout 900 \
+  .venv/bin/freqtrade lookahead-analysis -c /tmp/rig-fase1/config.json \
+  --strategy BreakoutSpot --strategy-path user_data/strategies \
+  --datadir user_data/data/bybit --timerange 20250601-20251122 --timeframe 1h
+
+systemd-run --user --scope -p MemoryMax=450M -p CPUQuota=50% nice -n 19 timeout 900 \
+  .venv/bin/freqtrade recursive-analysis -c /tmp/rig-fase1/config.json \
+  --strategy BreakoutSpot --strategy-path user_data/strategies \
+  --datadir user_data/data/bybit --timerange 20250601-20251122 --timeframe 1h
+```
+
+### Keterbatasan
+
+- Analisis pada 30 Des 2026 dibatalkan sebelum eksekusi karena dua kondisi: memori `available` di bawah
+  500 MB (454 sampai 489 MB dari 1973 MB total) dan berkas OHLCV di `user_data/data/bybit/` belum tersedia.
+- `BreakoutSpot` mendefinisikan `timeframe = "4h"`; menjalankan dengan `--timeframe 1h` menimpa timeframe
+  aslinya, sehingga pengujian tambahan di `4h` disarankan saat data tersedia.
+- Batas waktu data uji akhir adalah `23 Nov 2025 00:00 UTC`; jangan memperluas `--timerange` melewati
+  `20251122`.
+- Catatan tanpa bias di bagian "Pemeriksaan" sebelumnya (28 Des 2026) baru mencakup `BreakoutSpot`; hasil
+  `EmaCrossSpot` dan pemeriksaan ulang rentang `20250601-20251122` masih menunggu eksekusi saat memori
+  memadai.
