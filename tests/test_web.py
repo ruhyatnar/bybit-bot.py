@@ -318,6 +318,47 @@ def test_chart_range_buttons_wait_for_candles(client):
     assert "hidden" in Tags(client.get("/").text).by_id["ranges"]
 
 
+def test_chart_zoom_controls_wait_for_candles(client):
+    html = client.get("/").text
+    tags = Tags(html).by_id
+    zoom = tags["zoom"]
+    assert zoom["role"] == "group"
+    assert zoom["aria-label"] == "Zoom grafik"
+    assert "hidden" in zoom
+    zoom_block = html.split('id="zoom"')[1].split("</div>")[0]
+    for button_id, label in (
+        ("zoom-in", "Perbesar"),
+        ("zoom-out", "Perkecil"),
+        ("zoom-reset", "Reset"),
+    ):
+        button = tags[button_id]
+        assert button["tag"] == "button"
+        assert button["type"] == "button"
+        assert f'id="{button_id}">{label}</button>' in zoom_block
+
+
+def test_overview_uses_status_band_progressbars_and_position_grid(client):
+    html = client.get("/").text
+    tags = Tags(html).by_id
+    overview = html.split('id="view-overview"')[1].split('id="view-trade"')[0]
+    assert "kpi-grid" not in overview
+    assert {
+        "status-mode",
+        "status-running",
+        "status-kill",
+        "heartbeat-ago",
+        "pnl",
+        "pnl-card",
+    } <= tags.keys()
+    for name in ("daily-progress", "total-progress"):
+        bar = tags[name]
+        assert bar["role"] == "progressbar"
+        assert bar["aria-valuemin"] == "0"
+        assert bar["aria-valuemax"] == "100"
+        assert "aria-valuenow" in bar and "aria-valuetext" in bar
+    assert "position-grid" in (tags["position"].get("class") or "")
+
+
 def test_page_lists_markets_and_can_leave_an_unavailable_chart(client):
     html = client.get("/").text
     tags = Tags(html).by_id
@@ -327,6 +368,88 @@ def test_page_lists_markets_and_can_leave_an_unavailable_chart(client):
     assert tags["price-title"]["tabindex"] == "-1"  # tujuan fokus setelah tombol itu hilang
     trades_head = html.split('id="trades"')[1].split("</thead>")[0]
     assert ">Pasar<" in trades_head
+
+
+def test_trade_table_has_sort_buttons_aria_sort_and_mobile_select(client):
+    html = client.get("/").text
+    assert re.findall(r"<script(?![^>]*\bsrc=)[^>]*>", html) == []
+
+    trades_head = html.split('id="trades"')[1].split("</thead>")[0]
+    ths = re.findall(r"<th\b([^>]*)>(.*?)</th>", trades_head, re.S)
+    expected = [
+        ("close_date", "descending", "Ditutup"),
+        ("pair", "none", "Pasar"),
+        ("profit_after_tax", "none", "Hasil (USDT)"),
+        ("exit_reason", "none", "Alasan"),
+        ("open_rate", "none", "Beli"),
+        ("close_rate", "none", "Jual"),
+    ]
+    assert len(ths) == len(expected)
+    for (attrs, body), (key, aria_sort, label) in zip(ths, expected, strict=True):
+        assert f'aria-sort="{aria_sort}"' in attrs
+        assert '<button type="button"' in body
+        assert f'data-sort="{key}"' in body
+        assert f">{label}<" in body
+
+    tags = Tags(html).by_id
+    assert tags["trades-sort"]["tag"] == "select"
+    assert "hidden" in tags["trades-sort-wrap"]
+    assert '<label for="trades-sort">Urut menurut</label>' in html
+    select_block = html.split('id="trades-sort"')[1].split("</select>")[0]
+    for key, _, _ in expected:
+        assert f'value="{key}:asc"' in select_block
+        assert f'value="{key}:desc"' in select_block
+
+
+def test_markets_filter_markup_has_label_count_and_no_inline_scripts(client):
+    html = client.get("/").text
+    assert re.findall(r"<script(?![^>]*\bsrc=)[^>]*>", html) == []
+
+    markets = html.split('id="view-markets"')[1].split('id="view-signals"')[0]
+    assert '<label for="markets-filter">Cari pasar</label>' in markets
+    assert 'id="markets-filter"' in markets
+    assert 'id="markets-filter-reset"' in markets
+    assert 'id="markets-filter-count"' in markets
+    assert markets.index('id="markets-filter"') < markets.index('id="pairs"')
+
+    tags = Tags(html).by_id
+    field = tags["markets-filter"]
+    assert field["tag"] == "input"
+    assert field["type"] in {"search", "text"}
+    assert field["aria-describedby"] == "markets-filter-count"
+
+    reset = tags["markets-filter-reset"]
+    assert reset["tag"] == "button"
+    assert reset["type"] == "button"
+    assert "hidden" in reset
+
+    count = tags["markets-filter-count"]
+    assert "role" not in count
+    assert "aria-live" not in count
+
+
+def test_signal_reasons_markup_has_heading_and_no_inline_scripts(client):
+    html = client.get("/").text
+    assert re.findall(r"<script(?![^>]*\bsrc=)[^>]*>", html) == []
+
+    signals = html.split('id="view-signals"')[1].split('id="view-system"')[0]
+    assert 'id="signal-reasons"' in signals
+    assert '<h2 id="signal-reasons-title">Alasan penolakan</h2>' in signals
+    assert signals.index('id="signal-reasons"') < signals.index('id="signals-table"')
+
+    reasons_block = signals.split('id="signal-reasons"')[1].split("</section>")[0]
+    assert "<button" not in reasons_block
+    assert "aria-live" not in reasons_block
+
+    tags = Tags(html).by_id
+    panel = tags["signal-reasons"]
+    assert panel["tag"] == "section"
+    assert panel["aria-labelledby"] == "signal-reasons-title"
+    assert tags["signal-reasons-title"]["tag"] == "h2"
+    assert tags["signal-reasons-scope"]["tag"] == "p"
+    assert tags["signal-reasons-list"]["tag"] == "ol"
+    assert "hidden" in tags["signal-reasons-more"]
+    assert "hidden" in tags["signal-reasons-empty"]
 
 
 def stylesheets(html: str) -> list[str]:

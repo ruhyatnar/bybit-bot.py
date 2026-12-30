@@ -145,61 +145,115 @@
         </div>
 
         <div id="overview-body" hidden>
-          <section class="kpi-grid" aria-label="Ringkasan laba/rugi, batas rugi, dan status">
-            <article class="kpi panel pnl-card" id="pnl-card">
-              <h2 class="kpi-label">Laba/rugi setelah biaya dan pajak</h2>
-              <p class="kpi-value mono" id="pnl"></p>
+          <section class="status-band panel" aria-label="Status bot dan laba rugi">
+            <dl class="status-strip">
+              <div class="status-item">
+                <dt>Mode</dt>
+                <dd id="status-mode" class="status-val">-</dd>
+              </div>
+              <div class="status-item">
+                <dt>Status bot</dt>
+                <dd id="status-running" class="status-val status-state">-</dd>
+              </div>
+              <div class="status-item">
+                <dt>Kill switch</dt>
+                <dd id="status-kill" class="status-val status-state">-</dd>
+              </div>
+              <div class="status-item">
+                <dt>Heartbeat</dt>
+                <dd class="status-val status-hb">
+                  <span id="heartbeat-ago" class="mono">-</span>
+                  <span id="heartbeat-time" class="muted small mono" hidden></span>
+                </dd>
+              </div>
+            </dl>
+            <div class="status-pnl pnl-card" id="pnl-card">
+              <p class="status-pnl-label">Laba/rugi setelah pajak</p>
+              <p class="status-pnl-value mono" id="pnl"></p>
               <p class="muted small" id="pnl-parts"></p>
-            </article>
-
-            <article class="kpi panel">
-              <h2 class="kpi-label">Rugi hari ini</h2>
-              <div class="scale" aria-hidden="true"><div class="used" id="daily-bar"></div></div>
-              <p class="scale-text mono small"><span id="daily-used"></span><span id="daily-limit"></span></p>
-              <p class="muted small" id="daily-note"></p>
-            </article>
-
-            <article class="kpi panel">
-              <h2 class="kpi-label">Rugi total</h2>
-              <div class="scale" aria-hidden="true"><div class="used" id="total-bar"></div></div>
-              <p class="scale-text mono small"><span id="total-used"></span><span id="total-limit"></span></p>
-              <p class="muted small">Di garis batas, kill switch menyala sendiri.</p>
-            </article>
-
-            <article class="kpi panel">
-              <h2 class="kpi-label">Status dan heartbeat</h2>
-              <p class="kpi-status" id="bot-status-label">-</p>
-              <p class="mono small" id="heartbeat-ago">-</p>
-              <p class="muted small" id="status-pair-meta">-</p>
-            </article>
+            </div>
           </section>
 
-          <section class="split price">
-            <article class="panel chart-panel">
-              <div class="panel-head">
-                <h2 id="price-title" tabindex="-1">Harga dan transaksi bot</h2>
+          <section class="limits-band panel" aria-label="Batas rugi harian dan drawdown total">
+            <div class="limit-item">
+              <div class="limit-head">
+                <h2 id="daily-label" class="limit-title">Rugi harian</h2>
+                <span id="daily-state" class="limit-state muted">-</span>
+              </div>
+              <div
+                class="limit-track"
+                id="daily-progress"
+                role="progressbar"
+                aria-labelledby="daily-label"
+                aria-valuemin="0"
+                aria-valuemax="100"
+                aria-valuenow="0"
+                aria-valuetext="Memuat..."
+              >
+                <div class="limit-fill" id="daily-bar"></div>
+              </div>
+              <p class="limit-meta mono small"><span id="daily-used"></span><span id="daily-limit"></span></p>
+              <p class="muted small" id="daily-note"></p>
+            </div>
+
+            <div class="limit-item">
+              <div class="limit-head">
+                <h2 id="total-label" class="limit-title">Drawdown total</h2>
+                <span id="total-state" class="limit-state muted">-</span>
+              </div>
+              <div
+                class="limit-track"
+                id="total-progress"
+                role="progressbar"
+                aria-labelledby="total-label"
+                aria-valuemin="0"
+                aria-valuemax="100"
+                aria-valuenow="0"
+                aria-valuetext="Memuat..."
+              >
+                <div class="limit-fill" id="total-bar"></div>
+              </div>
+              <p class="limit-meta mono small"><span id="total-used"></span><span id="total-limit"></span></p>
+              <p class="muted small">Di garis batas, kill switch menyala sendiri.</p>
+            </div>
+          </section>
+
+          <section class="positions-section" aria-labelledby="positions-heading">
+            <div class="positions-head">
+              <h2 id="positions-heading">Posisi terbuka</h2>
+              <p id="positions-count" class="muted small mono"></p>
+            </div>
+            <div id="position" class="position-grid">
+              <div class="panel position-empty">
+                <p class="muted">Memuat posisi...</p>
+              </div>
+            </div>
+          </section>
+
+          <article class="panel chart-panel">
+            <div class="panel-head">
+              <h2 id="price-title" tabindex="-1">Harga dan transaksi bot</h2>
+              <div class="chart-controls">
                 <div class="ranges" id="ranges" role="group" aria-label="Rentang grafik" hidden>
                   <button type="button" data-bars="72" aria-pressed="false">72</button>
                   <button type="button" data-bars="200" aria-pressed="true">200</button>
                   <button type="button" data-bars="0" aria-pressed="false">Semua</button>
                 </div>
+                <div class="ranges zoom" id="zoom" role="group" aria-label="Zoom grafik" hidden>
+                  <button type="button" id="zoom-in">Perbesar</button>
+                  <button type="button" id="zoom-out">Perkecil</button>
+                  <button type="button" id="zoom-reset">Reset</button>
+                </div>
               </div>
-              <div id="price-body" hidden>
-                <p class="legend small mono" id="legend"></p>
-                <div class="chart" id="price-chart" role="img"></div>
-                <p class="chart-hint muted small">Lilin naik berongga (hijau), lilin turun penuh (merah). Panah menandai waktu beli dan jual bot.</p>
-              </div>
-              <p class="empty" id="price-empty">Memuat grafik...</p>
-              <button type="button" id="show-chart-pair" hidden></button>
-            </article>
-
-            <article class="panel side-panel">
-              <h2>Posisi terbuka</h2>
-              <div id="position">
-                <p class="empty muted">Memuat posisi...</p>
-              </div>
-            </article>
-          </section>
+            </div>
+            <div id="price-body" hidden>
+              <p class="legend small mono" id="legend"></p>
+              <div class="chart" id="price-chart" role="img"></div>
+              <p class="chart-hint muted small">Lilin naik berongga (hijau), lilin turun penuh (merah). Panah menandai waktu beli dan jual bot.</p>
+            </div>
+            <p class="empty" id="price-empty">Memuat grafik...</p>
+            <button type="button" id="show-chart-pair" hidden></button>
+          </article>
         </div>
       </section>
 
@@ -211,27 +265,37 @@
           </div>
         </div>
 
-        <section class="kpi-grid trade-kpis" aria-label="Ringkasan trade selesai">
-          <article class="kpi panel">
-            <h2 class="kpi-label">Trade selesai</h2>
-            <p class="kpi-value mono" id="trade-count">-</p>
-            <p class="muted small">Total transaksi tertutup</p>
-          </article>
-          <article class="kpi panel">
-            <h2 class="kpi-label">Menang / kalah</h2>
-            <p class="kpi-value mono" id="trade-wl">-</p>
-            <p class="muted small">Trade untung vs rugi/impas</p>
-          </article>
-          <article class="kpi panel">
-            <h2 class="kpi-label">Win rate</h2>
-            <p class="kpi-value mono" id="trade-winrate">-</p>
-            <p class="muted small" id="trade-winrate-note">Dihitung jika ada trade selesai</p>
-          </article>
-          <article class="kpi panel">
-            <h2 class="kpi-label">Total hasil bersih</h2>
-            <p class="kpi-value mono" id="trade-total-pnl">-</p>
-            <p class="muted small">Akumulasi setelah biaya dan pajak</p>
-          </article>
+        <section class="panel trade-summary" aria-label="Ringkasan trade selesai">
+          <dl class="trade-facts">
+            <div class="trade-fact">
+              <dt class="kpi-label">Trade selesai</dt>
+              <dd>
+                <span class="kpi-value mono" id="trade-count">-</span>
+                <span class="muted small">Total transaksi tertutup</span>
+              </dd>
+            </div>
+            <div class="trade-fact">
+              <dt class="kpi-label">Menang / kalah</dt>
+              <dd>
+                <span class="kpi-value mono" id="trade-wl">-</span>
+                <span class="muted small">Trade untung vs rugi/impas</span>
+              </dd>
+            </div>
+            <div class="trade-fact">
+              <dt class="kpi-label">Win rate</dt>
+              <dd>
+                <span class="kpi-value mono" id="trade-winrate">-</span>
+                <span class="muted small" id="trade-winrate-note">Dihitung jika ada trade selesai</span>
+              </dd>
+            </div>
+            <div class="trade-fact">
+              <dt class="kpi-label">Total hasil bersih</dt>
+              <dd>
+                <span class="kpi-value mono" id="trade-total-pnl">-</span>
+                <span class="muted small">Akumulasi setelah biaya dan pajak</span>
+              </dd>
+            </div>
+          </dl>
         </section>
 
         <article class="panel chart-panel view-block">
@@ -245,15 +309,32 @@
             <h2>Daftar trade selesai</h2>
             <span class="muted small" id="trades-meta"></span>
           </div>
+          <div class="trade-sort" id="trades-sort-wrap" hidden>
+            <label for="trades-sort">Urut menurut</label>
+            <select id="trades-sort">
+              <option value="close_date:desc" selected>Ditutup: terbaru dulu</option>
+              <option value="close_date:asc">Ditutup: terlama dulu</option>
+              <option value="pair:asc">Pasar: A ke Z</option>
+              <option value="pair:desc">Pasar: Z ke A</option>
+              <option value="profit_after_tax:desc">Hasil: terbesar dulu</option>
+              <option value="profit_after_tax:asc">Hasil: terkecil dulu</option>
+              <option value="exit_reason:asc">Alasan: A ke Z</option>
+              <option value="exit_reason:desc">Alasan: Z ke A</option>
+              <option value="open_rate:asc">Beli: terendah dulu</option>
+              <option value="open_rate:desc">Beli: tertinggi dulu</option>
+              <option value="close_rate:asc">Jual: terendah dulu</option>
+              <option value="close_rate:desc">Jual: tertinggi dulu</option>
+            </select>
+          </div>
           <div class="table-wrap">
             <table id="trades" role="table" hidden>
               <thead role="rowgroup"><tr role="row">
-                <th role="columnheader">Ditutup</th>
-                <th role="columnheader">Pasar</th>
-                <th role="columnheader" class="num result">Hasil (USDT)</th>
-                <th role="columnheader">Alasan</th>
-                <th role="columnheader" class="num">Beli</th>
-                <th role="columnheader" class="num">Jual</th>
+                <th role="columnheader" aria-sort="descending"><button type="button" class="sort-btn" data-sort="close_date"><span>Ditutup</span><span class="sort-indicator" aria-hidden="true">▼</span></button></th>
+                <th role="columnheader" aria-sort="none"><button type="button" class="sort-btn" data-sort="pair"><span>Pasar</span><span class="sort-indicator" aria-hidden="true"></span></button></th>
+                <th role="columnheader" class="num result" aria-sort="none"><button type="button" class="sort-btn" data-sort="profit_after_tax"><span>Hasil (USDT)</span><span class="sort-indicator" aria-hidden="true"></span></button></th>
+                <th role="columnheader" aria-sort="none"><button type="button" class="sort-btn" data-sort="exit_reason"><span>Alasan</span><span class="sort-indicator" aria-hidden="true"></span></button></th>
+                <th role="columnheader" class="num" aria-sort="none"><button type="button" class="sort-btn" data-sort="open_rate"><span>Beli</span><span class="sort-indicator" aria-hidden="true"></span></button></th>
+                <th role="columnheader" class="num" aria-sort="none"><button type="button" class="sort-btn" data-sort="close_rate"><span>Jual</span><span class="sort-indicator" aria-hidden="true"></span></button></th>
               </tr></thead>
               <tbody id="rows" role="rowgroup"></tbody>
             </table>
@@ -289,6 +370,14 @@
           <div class="panel-head">
             <h2>Ringkasan per pasar</h2>
             <span class="muted small">Klik nama pasar untuk membuka grafiknya di Ringkasan.</span>
+          </div>
+          <div class="markets-filter">
+            <label for="markets-filter">Cari pasar</label>
+            <div class="markets-filter-controls">
+              <input id="markets-filter" type="search" autocomplete="off" aria-describedby="markets-filter-count">
+              <button type="button" id="markets-filter-reset" hidden>Reset</button>
+            </div>
+            <p class="muted small" id="markets-filter-count"></p>
           </div>
           <div class="table-wrap">
             <table id="pairs" hidden>
@@ -333,6 +422,16 @@
 
         <p class="info-note">Fase 3 ditunda. Nilai <code>shadow_p_up</code> hanya dicatat untuk pengamatan (tidak mempengaruhi keputusan beli) dan tampil <code>-</code> saat file model belum tersedia.</p>
         <p id="signals-error" class="notice" role="alert" hidden></p>
+
+        <section class="panel view-block" id="signal-reasons" aria-labelledby="signal-reasons-title">
+          <div class="panel-head signal-reasons-head">
+            <h2 id="signal-reasons-title">Alasan penolakan</h2>
+            <p class="muted small" id="signal-reasons-scope"></p>
+          </div>
+          <ol class="signal-reasons-list" id="signal-reasons-list" hidden></ol>
+          <p class="muted small signal-reasons-more" id="signal-reasons-more" hidden></p>
+          <p class="empty signal-reasons-empty" id="signal-reasons-empty" hidden></p>
+        </section>
 
         <article class="panel table-panel view-block">
           <div class="panel-head signals-head">

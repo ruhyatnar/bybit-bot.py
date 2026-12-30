@@ -31,6 +31,9 @@
   --on-danger: #FFFFFF;
   --alarm-hover: #FEE2E2;
   --alarm-active: #FECACA;
+  --warn: #F59E0B;
+  --warn-text: #FBBF24;
+  --focus: #60A5FA;
   --backdrop: rgb(2 6 23 / 0.78);
   --font-sans: "Fira Sans", system-ui, -apple-system, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -63,6 +66,9 @@
   --on-danger: #ffffff;
   --alarm-hover: #fee2e2;
   --alarm-active: #fecaca;
+  --warn: #b45309;
+  --warn-text: #92400e;
+  --focus: #1d4ed8;
   --backdrop: rgb(15 23 42 / 0.55);
 }
 
@@ -136,7 +142,7 @@ button[aria-pressed="true"] {
 }
 
 :focus-visible {
-  outline: 3px solid var(--text);
+  outline: 3px solid var(--focus);
   outline-offset: 2px;
 }
 

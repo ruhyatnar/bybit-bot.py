@@ -10,9 +10,9 @@ export function updateClocks() {
     setText('updated-ago', `Diperbarui ${ago((Date.now() - state.lastFetchedAt) / 1000)}`);
   }
   if (state.current?.updated_at) {
-    setText('heartbeat-ago', `Heartbeat ${ago(Date.now() / 1000 - state.current.updated_at)}`);
+    setText('heartbeat-ago', ago(Date.now() / 1000 - state.current.updated_at));
   } else if (state.current) {
-    setText('heartbeat-ago', 'Belum ada heartbeat');
+    setText('heartbeat-ago', 'Belum tercatat');
   }
   const sysHb = $('sys-heartbeat-ago');
   if (sysHb && state.latestSystem?.updated_at) {

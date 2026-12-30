@@ -23,15 +23,118 @@ export function showTradeSummary(trades, realized) {
   setText('trade-total-pnl', `${signed(total)} USDT`, `kpi-value mono ${tone(total)}`);
 }
 
+const SORT_COLUMNS = {
+  close_date: {defaultDir: 'desc', type: 'date'},
+  pair: {defaultDir: 'asc', type: 'text'},
+  profit_after_tax: {defaultDir: 'desc', type: 'number'},
+  exit_reason: {defaultDir: 'asc', type: 'text'},
+  open_rate: {defaultDir: 'asc', type: 'number'},
+  close_rate: {defaultDir: 'asc', type: 'number'},
+};
+const SORT_INDICATORS = {asc: '▲', desc: '▼'};
+
+let tradeSort = {key: 'close_date', dir: 'desc'};
+
+function reasonLabel(trade) {
+  return REASONS[trade.exit_reason] || trade.exit_reason || 'tidak tercatat';
+}
+
+function timestampValue(value) {
+  if (value == null || value === '') return null;
+  const parsed = utc(value);
+  if (parsed instanceof Date) {
+    const ms = parsed.getTime();
+    return Number.isFinite(ms) ? ms : null;
+  }
+  if (typeof parsed === 'number') return Number.isFinite(parsed) ? parsed : null;
+  const ms = Date.parse(String(parsed));
+  return Number.isFinite(ms) ? ms : null;
+}
+
+function toFiniteNumber(value) {
+  if (value == null || value === '') return null;
+  const num = Number(value);
+  return Number.isFinite(num) ? num : null;
+}
+
+function compareNumbers(a, b, factor) {
+  if (a === null && b === null) return 0;
+  if (a === null) return 1;
+  if (b === null) return -1;
+  return (a - b) * factor;
+}
+
+function sortValue(trade, key) {
+  if (key === 'close_date') return timestampValue(trade.close_date);
+  if (key === 'pair') return String(trade.pair || '');
+  if (key === 'exit_reason') return reasonLabel(trade);
+  return toFiniteNumber(trade[key]);
+}
+
+function compareBy(a, b, key, dir) {
+  const factor = dir === 'asc' ? 1 : -1;
+  const av = sortValue(a, key);
+  const bv = sortValue(b, key);
+  if (SORT_COLUMNS[key].type === 'text') {
+    return av.localeCompare(bv, 'id', {numeric: true, sensitivity: 'base'}) * factor;
+  }
+  return compareNumbers(av, bv, factor);
+}
+
+function sortedTrades(trades) {
+  const {key, dir} = tradeSort;
+  return [...trades].sort((a, b) => {
+    const primary = compareBy(a, b, key, dir);
+    if (primary !== 0 || key === 'close_date') return primary;
+    return compareBy(a, b, 'close_date', 'desc');
+  });
+}
+
+function syncSortControls() {
+  const {key, dir} = tradeSort;
+  const ariaValue = dir === 'asc' ? 'ascending' : 'descending';
+  document.querySelectorAll('#trades thead th[aria-sort]').forEach(th => {
+    const button = th.querySelector('button[data-sort]');
+    if (!button) return;
+    const active = button.dataset.sort === key;
+    th.setAttribute('aria-sort', active ? ariaValue : 'none');
+    const indicator = button.querySelector('.sort-indicator');
+    if (indicator) indicator.textContent = active ? SORT_INDICATORS[dir] : '';
+  });
+  const select = $('trades-sort');
+  if (select) {
+    const value = `${key}:${dir}`;
+    if (select.value !== value) select.value = value;
+  }
+}
+
+function applySort(key, dir) {
+  if (!SORT_COLUMNS[key]) return;
+  const nextDir = dir === 'asc' || dir === 'desc'
+    ? dir
+    : (tradeSort.key === key
+      ? (tradeSort.dir === 'asc' ? 'desc' : 'asc')
+      : SORT_COLUMNS[key].defaultDir);
+  tradeSort = {key, dir: nextDir};
+  state.tradeLimit = ROWS_STEP;
+  syncSortControls();
+  if (state.hasLoadedTrades) showTradeTable(state.latestTrades);
+}
+
 export function showTradeTable(trades) {
   state.latestTrades = trades;
   state.hasLoadedTrades = true;
-  $('trades').hidden = !trades.length;
-  $('trades-empty').hidden = trades.length > 0;
-  if (!trades.length) setText('trades-empty', 'Belum ada trade selesai.');
+  const hasTrades = trades.length > 0;
+  $('trades').hidden = !hasTrades;
+  const sortWrap = $('trades-sort-wrap');
+  if (sortWrap) sortWrap.hidden = !hasTrades;
+  $('trades-empty').hidden = hasTrades;
+  if (!hasTrades) setText('trades-empty', 'Belum ada trade selesai.');
 
-  const visible = trades.slice(0, state.tradeLimit);
-  setText('trades-meta', trades.length ? `Menampilkan ${visible.length} dari ${trades.length} trade` : '');
+  syncSortControls();
+  const ordered = sortedTrades(trades);
+  const visible = ordered.slice(0, state.tradeLimit);
+  setText('trades-meta', hasTrades ? `Menampilkan ${visible.length} dari ${trades.length} trade` : '');
   $('more').hidden = visible.length >= trades.length;
   $('trades-reset').hidden = state.tradeLimit <= ROWS_STEP || trades.length <= ROWS_STEP;
 
@@ -41,7 +144,7 @@ export function showTradeTable(trades) {
       ['Ditutup', dateTime(utc(t.close_date)), 'mono'],
       ['Pasar', t.pair, 'mono'],
       ['Hasil (USDT)', signed(t.profit_after_tax), `num result ${tone(t.profit_after_tax)}`],
-      ['Alasan', REASONS[t.exit_reason] || t.exit_reason || 'tidak tercatat', ''],
+      ['Alasan', reasonLabel(t), ''],
       ['Beli', rate(t.open_rate), 'num'],
       ['Jual', rate(t.close_rate), 'num'],
     ];
@@ -55,6 +158,18 @@ export function showTradeTable(trades) {
     }));
     return row;
   }));
+}
+
+document.querySelectorAll('#trades thead button[data-sort]').forEach(button => {
+  button.addEventListener('click', () => applySort(button.dataset.sort));
+});
+
+const sortSelect = $('trades-sort');
+if (sortSelect) {
+  sortSelect.addEventListener('change', () => {
+    const [key, dir] = sortSelect.value.split(':');
+    applySort(key, dir);
+  });
 }
 
 $('more').addEventListener('click', () => {

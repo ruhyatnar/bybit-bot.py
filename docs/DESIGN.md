@@ -3,9 +3,42 @@
 Dasar gaya terminal OLED gelap dari ui-ux-pro-max (presisi tinggi, kontras AA+, kepadatan ringkas), lalu disaring dengan aturan antislop. Baca dokumen ini sebelum mengubah berkas di `src/bot_web/static/`.
 
 **Pembacaan:** dashboard pemantauan read-only (plus satu kontrol darurat kill switch) untuk satu pemilik yang membuka dari ponsel maupun laptop.
-Dial: ENERGY 1 / RHYTHM 2 / MOTION 1.
+Dial: ENERGY 2 / RHYTHM 3 / MOTION 2 (naik dari ENERGY 1 / RHYTHM 2 / MOTION 1 karena pemilik menilai tampilan sekarang biasa saja dan kurang interaktif; layar ini dipakai untuk memutuskan apakah bot aman dan apakah kill switch perlu ditekan).
 
 **Keputusan utama di layar ini:** memantau keadaan bot dan jarak ke batas rugi, menentukan perlu menekan kill switch atau tidak, lalu meninjau trade selesai, whitelist pasar, jurnal sinyal, dan konfigurasi aktif.
+
+## Pola yang dipakai
+
+- Pita status di atas Ringkasan: mode, berjalan atau tidak, kill switch, heartbeat beserta umurnya, dan satu angka utama `pnl_after_tax` (tanpa kartu KPI seragam).
+- Bar batas dengan angka, persen, dan `role="progressbar"` (`aria-valuemin`, `aria-valuemax`, `aria-valuenow`, `aria-valuetext`): rugi harian terhadap `max_daily_loss`, drawdown total terhadap `max_total_drawdown`, serta jarak ke stop pada kartu posisi bila pair kartu sama dengan pair grafik dan lilin terakhir tersedia.
+- Ambang bar batas: rasio terpakai terhadap batas `< 75%` tampil netral (`--muted`, teks `Dalam batas`); `>= 75%` memakai `--warn` pada bar dan `--warn-text` dengan teks `Mendekati batas`; `>= 100%` memakai `--down` dengan teks `Batas tercapai` (lebar bar dibatasi 100%). Bila batas 0 atau tidak tersedia, tampilkan `Batas tidak tersedia` tanpa pembagian dengan nol.
+- Kartu posisi dalam grid responsif (1 kolom di layar sempit, 2 kolom, hingga 3 kolom di layar lebar) tanpa kartu bersarang. Kartu tidak dijadikan tombol selama bot hanya menulis lilin satu pair grafik.
+- Grafik dengan tooltip crosshair dan kontrol zoom keyboard.
+- Kontrol zoom grafik Ringkasan (`#zoom`, `role="group"`, tombol `Perbesar`, `Perkecil`, `Reset`) membatasi rentang logis 10 lilin sampai semua data, menonaktifkan tombol (`disabled`) saat mencapai batas, dan hanya mengubah tampilan lokal (bukan aksi bot); mendampingi `#ranges` dan tooltip crosshair dengan legend OHLC (`#legend`).
+- Tabel yang bisa diurutkan (`aria-sort`) dan filter teks di Pasar.
+- Tabel trade selesai (`#trades`) bisa diurutkan secara lokal sebelum paginasi melalui tombol `<button type="button">` di tiap `<th>` (`Ditutup`, `Pasar`, `Hasil (USDT)`, `Alasan`, `Beli`, `Jual`) dengan `aria-sort` (`ascending`/`descending`/`none`) dan indikator arah teks sederhana (`▲`/`▼`), serta satu kontrol `<select>` (`#trades-sort`, label `Urut menurut`) yang tersinkronisasi dua arah dan hanya tampil pada tata letak kartu layar sempit (`< 640px`).
+- Filter teks di Pasar (`#markets-filter` dengan `<label for="markets-filter">Cari pasar</label>`, tombol `#markets-filter-reset` saat input tidak kosong, dan hitungan teks biasa `#markets-filter-count` tanpa `role="status"` atau `aria-live`) hanya menyaring tabel ringkasan per pasar (`#pairs`) secara lokal sebelum batas tampil (`PAIRS_SHOWN`), tanpa menyaring chip whitelist maupun riwayat perubahan, menampilkan hitungan `Menampilkan X dari Y pasar`, dan menampilkan pesan nol hasil yang menyebut penyebab (kata kunci tidak cocok) serta langkah berikutnya (hapus kata kunci untuk melihat semua pasar).
+- Ringkasan alasan penolakan di Sinyal (`#signal-reasons`, heading `<h2>` `Alasan penolakan`, daftar `<ol>` maksimal 5 alasan terbanyak lalu `dan N alasan lain`, tanpa tombol dan tanpa `aria-live`) dihitung di klien hanya dari sinyal yang sudah dimuat (`state.latestSignals`, item `allowed === false`) tanpa terpengaruh filter `Semua`/`Diterima`/`Ditolak`, serta menampilkan label cakupan eksplisit karena `/api/signals` membatasi muatan pada 200 sinyal terbaru (`JOURNAL_SHOWN`) sehingga bukan statistik keseluruhan.
+- Satu aksen amber (`--warn` / `--warn-text`) untuk keadaan mendekati batas, selalu disertai teks.
+
+## Pola yang ditolak
+
+- **Empat kartu statistik seragam sebagai default:** menyamaratakan prioritas metrik dan mengaburkan jarak ke batas risiko yang menentukan keputusan darurat.
+- **Sidebar + baris statistik + grafik + tabel sebagai default:** susunan generik yang menunda status keselamatan bot dan posisi aktif di bawah metrik biasa.
+- **Titik berdenyut tanpa keadaan nyata:** gerak terus-menerus mengalihkan perhatian tanpa mewakili perubahan status atau pembaruan data sungguhan.
+- **Glow dan gradasi biru-ungu:** menurunkan keterbacaan angka di latar gelap dan mengganggu hierarki peringatan risiko.
+- **Kartu bersarang:** lapisan kotak dan batas berulang menyita ruang layar (terutama di ponsel) tanpa menambah kejelasan informasi.
+- **Ikon emoji:** tampil tidak seragam lintas sistem dan mengurangi presisi visual; gunakan SVG inline minimal dengan label teks atau `aria-label`.
+
+## Sumber referensi
+
+Dipakai sebatas referensi pola tata letak dan interaksi, tanpa menyalin kode:
+
+- `freqtrade/frequi` — lisensi belum diperiksa
+- `titouannwtt/frequi-ultimate` — lisensi belum diperiksa
+- `ARC-907/candlefetch` — lisensi belum diperiksa
+- `DmdMr/mt5-web-trading-journal` — lisensi belum diperiksa
+- `thraizz/freqtrade-dashboard` — lisensi belum diperiksa
 
 ## Arsitektur B+C (5 halaman, Hash Routing)
 
@@ -19,10 +52,10 @@ Tautan aktif ditandai `aria-current="page"`, latar `--surface-alt`, garis aksen 
 
 | Rute | Halaman | Isi utama |
 | --- | --- | --- |
-| `#/` | Ringkasan | Kalimat keadaan bot (`<h1>`, `aria-live="polite"`), status alarm saat kill switch aktif atau bot mati dengan posisi terbuka, tombol dan dialog konfirmasi kill switch, 4 KPI (laba/rugi setelah biaya dan pajak, bar rugi hari ini, bar rugi total, status dan heartbeat), grafik lilin Lightweight Charts 5.4.0 (lilin naik berongga, lilin turun penuh, rentang 72 / 200 / Semua, penanda beli/jual, tombol pindah ke `chart_pair`), dan panel posisi terbuka (`<dl>`). |
-| `#/trade` | Trade | 4 KPI ringkas (trade selesai, menang/kalah, win rate, total hasil bersih), grafik laba/rugi kumulatif (`BaselineSeries`), dan tabel trade selesai dengan tata letak kartu di layar sempit (< 640px) serta paginasi bertahap. |
-| `#/pasar` | Pasar | Daftar chip whitelist aktif saat ini, tabel ringkasan per pasar (klik pasar untuk membuka grafiknya di `#/`), dan tabel riwayat perubahan whitelist dari `/api/pairs`. |
-| `#/sinyal` | Sinyal | Filter `Semua` / `Diterima` / `Ditolak` dengan jumlah nyata, tabel jurnal sinyal (waktu, pair, keputusan, alasan, stake, harga, stop, `shadow_p_up` yang tampil `-` saat `null`), dan catatan jujur bahwa Fase 3 ditunda sehingga `shadow_p_up` hanya untuk pengamatan. |
+| `#/` | Ringkasan | Kalimat keadaan bot (`<h1>`, `aria-live="polite"`), status alarm saat kill switch aktif atau bot mati dengan posisi terbuka, tombol dan dialog konfirmasi kill switch, pita status (mode, berjalan/berhenti, kill switch, heartbeat + umur, dan angka utama `pnl_after_tax`), dua bar batas `role="progressbar"` (rugi harian dan drawdown total dengan ambang `>= 75%` amber dan `>= 100%` merah), grid responsif kartu posisi terbuka (1/2/3 kolom tanpa kartu bersarang, jarak ke stop hanya bila pair kartu sama dengan pair grafik), dan grafik lilin Lightweight Charts 5.4.0 (lilin naik berongga, lilin turun penuh, rentang 72 / 200 / Semua, penanda beli/jual, tombol pindah ke `chart_pair`). |
+| `#/trade` | Trade | Ringkasan satu panel dengan empat fakta (trade selesai, menang/kalah, win rate, total hasil bersih; bukan kartu seragam), grafik laba/rugi kumulatif (`BaselineSeries`), dan tabel trade selesai dengan tata letak kartu di layar sempit (< 640px) serta paginasi bertahap. |
+| `#/pasar` | Pasar | Daftar chip whitelist aktif saat ini, tabel ringkasan per pasar dengan filter teks (hanya tabel ini yang difilter; klik pasar untuk membuka grafiknya di `#/`), dan tabel riwayat perubahan whitelist dari `/api/pairs`. |
+| `#/sinyal` | Sinyal | Panel alasan penolakan (dihitung dari sinyal yang dimuat, maks. 200 dari API), filter `Semua` / `Diterima` / `Ditolak` dengan jumlah nyata, tabel jurnal sinyal (waktu, pair, keputusan, alasan, stake, harga, stop, `shadow_p_up` yang tampil `-` saat `null`), dan catatan jujur bahwa Fase 3 ditunda sehingga `shadow_p_up` hanya untuk pengamatan. |
 | `#/sistem` | Sistem | Konfigurasi dan status hanya-baca dari `/api/system`: mode, strategi, timeframe, mode pair, pair konfigurasi, modal, aturan risiko (`risk_per_trade`, `max_daily_loss`, `max_total_drawdown`, `max_open_positions`, `fee_rate`, `sell_tax_rate`), heartbeat terakhir, status kill switch, cadangan terakhir, dan order orphan (pemeriksaan terakhir, jumlah, daftar; hanya peringatan). |
 
 ## Token warna dan tema
@@ -43,6 +76,9 @@ Semua literal warna (`#hex`, `rgb(...)`) di `static/css/*.css` hanya dideklarasi
 | `--muted` | `#94A3B8` | `#475569` | Label pendukung (kontras AA >= 4.5:1 di kedua tema) |
 | `--up` | `#22C55E` | `#0f766e` | Untung, lilin naik berongga, status koneksi `Live` |
 | `--down` | `#F87171` | `#b91c1c` | Rugi, lilin turun penuh, indikator stop dan offline |
+| `--warn` | `#F59E0B` | `#b45309` | Aksen amber non-teks untuk keadaan mendekati batas, selalu disertai teks (kontras >= 3:1 terhadap `--bg` dan `--surface`) |
+| `--warn-text` | `#FBBF24` | `#92400e` | Teks keadaan mendekati batas di atas `--surface` (kontras AA >= 4.5:1 di kedua tema) |
+| `--focus` | `#60A5FA` | `#1d4ed8` | Cincin fokus keyboard (kontras non-teks >= 3:1 terhadap `--bg` dan `--surface`) |
 | `--danger` | `#DC2626` | `#b91c1c` | Tombol kill switch dan blok alarm |
 | `--danger-hover` | `#B91C1C` | `#991b1b` | Hover tombol bahaya |
 | `--danger-active` | `#991B1B` | `#7f1d1d` | Active tombol bahaya dan teks tombol di dalam alarm |

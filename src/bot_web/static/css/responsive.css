@@ -64,7 +64,6 @@
 
 /* Tablet / ponsel lebar (640px+) */
 @media (min-width: 640px) {
-  .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .state {
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
@@ -180,14 +179,8 @@
   .chart { height: 400px; }
 }
 
-/* Desktop lebar (1180px+): 4 KPI sejajar dan posisi terbuka di samping grafik */
+/* Desktop lebar (1180px+): posisi terbuka di samping grafik */
 @media (min-width: 1180px) {
-  .kpi-grid {
-    grid-template-columns: 1.25fr 1fr 1fr 0.95fr;
-  }
-  .trade-kpis {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
   .split.price {
     grid-template-columns: minmax(0, 1fr) 20rem;
     align-items: start;

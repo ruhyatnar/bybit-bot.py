@@ -42,6 +42,14 @@ export function chartOptions(digits = 2) {
 }
 
 export const DEFAULT_LABELS = ['EMA cepat', 'EMA lambat'];
+const MIN_VISIBLE_BARS = 10;
+const ZOOM_IN_FACTOR = 0.7;
+const ZOOM_OUT_FACTOR = 1 / ZOOM_IN_FACTOR;
+const ZOOM_EPS = 1e-3;
+// Sama dengan showRange: tepi kanan berjarak 3 lilin dari lilin terakhir.
+const RIGHT_PAD = 3;
+const maxSpan = n => n + RIGHT_PAD + 0.5;
+let zoomBound = false;
 export const price = {
   chart: null,
   pair: null,
@@ -78,6 +86,8 @@ export function createPriceChart() {
   price.markers = LC.createSeriesMarkers(price.series, []);
   priceColors();
   price.chart.subscribeCrosshairMove(p => showLegend(price.candles.find(c => c[0] === p.time)));
+  price.chart.timeScale().subscribeVisibleLogicalRangeChange(range => updateZoomButtons(range));
+  bindZoomControls();
 }
 
 export function showLegend(candle = price.candles.at(-1)) {
@@ -100,11 +110,73 @@ export function showLegend(candle = price.candles.at(-1)) {
   );
 }
 
-export function showRange() {
+export function updateZoomButtons(range) {
+  const zoomIn = $('zoom-in');
+  const zoomOut = $('zoom-out');
+  const zoomReset = $('zoom-reset');
+  if (!zoomIn || !zoomOut || !zoomReset) return;
+  const n = price.candles.length;
+  const visible = range ?? price.chart?.timeScale().getVisibleLogicalRange();
+  const span = visible ? visible.to - visible.from : NaN;
+  if (!price.chart || !n || !Number.isFinite(span)) {
+    zoomIn.disabled = zoomOut.disabled = zoomReset.disabled = true;
+    return;
+  }
+  zoomIn.disabled = span <= MIN_VISIBLE_BARS + ZOOM_EPS;
+  zoomOut.disabled = span >= maxSpan(n) - 0.5;
+  zoomReset.disabled = false;
+}
+
+export function zoomPrice(factor) {
   const n = price.candles.length;
   if (!price.chart || !n) return;
+  const range = price.chart.timeScale().getVisibleLogicalRange();
+  if (!range) return;
+  const currentSpan = range.to - range.from;
+  if (!Number.isFinite(currentSpan) || currentSpan <= 0) return;
+  if (factor < 1 && currentSpan <= MIN_VISIBLE_BARS + ZOOM_EPS) return;
+  if (factor > 1 && currentSpan >= maxSpan(n) - 0.5) return;
+  const minSpan = Math.min(MIN_VISIBLE_BARS, n);
+  const nextSpan = Math.min(maxSpan(n), Math.max(minSpan, currentSpan * factor));
+  const center = (range.from + range.to) / 2;
+  const minBound = -0.5;
+  const maxBound = n + RIGHT_PAD;
+  let from = center - nextSpan / 2;
+  let to = center + nextSpan / 2;
+  if (from < minBound) {
+    to += minBound - from;
+    from = minBound;
+  }
+  if (to > maxBound) {
+    from -= to - maxBound;
+    to = maxBound;
+  }
+  from = Math.max(minBound, from);
+  price.chart.timeScale().setVisibleLogicalRange({from, to});
+  updateZoomButtons();
+}
+
+export function resetZoom() {
+  showRange();
+}
+
+function bindZoomControls() {
+  if (zoomBound) return;
+  zoomBound = true;
+  $('zoom-in')?.addEventListener('click', () => zoomPrice(ZOOM_IN_FACTOR));
+  $('zoom-out')?.addEventListener('click', () => zoomPrice(ZOOM_OUT_FACTOR));
+  $('zoom-reset')?.addEventListener('click', resetZoom);
+}
+
+export function showRange() {
+  const n = price.candles.length;
+  if (!price.chart || !n) {
+    updateZoomButtons();
+    return;
+  }
   if (!price.bars || price.bars >= n) price.chart.timeScale().fitContent();
   else price.chart.timeScale().setVisibleLogicalRange({from: n - price.bars, to: n + 3});
+  updateZoomButtons();
 }
 
 export function showTradesOnChart() {
@@ -151,7 +223,8 @@ export function priceMessage(text, other) {
   price.pair = null;
   price.candles = [];
   price.lastPayload = null;
-  $('price-body').hidden = $('ranges').hidden = true;
+  $('price-body').hidden = $('ranges').hidden = $('zoom').hidden = true;
+  updateZoomButtons();
   $('price-empty').hidden = false;
   setText('price-empty', text);
   $('show-chart-pair').hidden = !other;
@@ -173,7 +246,7 @@ export function showPrice(payload) {
   }
   const isNew = pair !== price.pair || candles.at(-1)[0] !== price.candles.at(-1)?.[0]
     || candles.length !== price.candles.length;
-  $('price-body').hidden = $('ranges').hidden = false;
+  $('price-body').hidden = $('ranges').hidden = $('zoom').hidden = false;
   $('price-empty').hidden = $('show-chart-pair').hidden = true;
   price.pair = pair;
   price.candles = candles;
@@ -199,6 +272,7 @@ export function showPrice(payload) {
       + `${rate(last[4], price.digits)} pada ${dateTime(new Date(last[0] * 1000))}.`);
   }
   showTradesOnChart();
+  updateZoomButtons();
 }
 
 export let priceTurn = 0;

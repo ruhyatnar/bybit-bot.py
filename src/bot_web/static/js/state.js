@@ -18,6 +18,7 @@ export const state = {
   latestSystem: null,
   chosen: null,
   showAllPairs: false,
+  marketsFilter: '',
   tradeLimit: ROWS_STEP,
   signalLimit: SIGNAL_STEP,
   signalFilter: 'all',

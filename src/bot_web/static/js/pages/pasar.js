@@ -42,18 +42,47 @@ export function renderCurrentPairs(list) {
   }));
 }
 
+function currentPairTotals() {
+  return state.latestPairs?.totals ?? state.current?.pairs ?? [];
+}
+
 export function renderPairTotals(pairs) {
   const list = Array.isArray(pairs) ? pairs : [];
-  $('pairs').hidden = $('pairs-note').hidden = !list.length;
-  $('pairs-empty').hidden = list.length > 0;
-  if (!list.length) {
-    setText('pairs-empty', 'Belum ada posisi atau trade. Daftar ini terisi setelah pembelian pertama.');
-  }
-  $('more-pairs').hidden = list.length <= PAIRS_SHOWN;
-  setText('more-pairs', state.showAllPairs ? `Tampilkan ${PAIRS_SHOWN} teratas` : `Tampilkan semua pasar (${list.length})`);
+  const raw = state.marketsFilter ?? '';
+  const trimmed = raw.trim();
+  const query = trimmed.toLowerCase();
+  const input = $('markets-filter');
+  if (input.value !== raw) input.value = raw;
+  $('markets-filter-reset').hidden = !raw;
+
+  const filtered = query
+    ? list.filter(p => String(p.pair ?? '').toLowerCase().includes(query))
+    : list;
   const selected = selectedPair();
   const focused = document.activeElement?.dataset.pair;
-  const shown = list.filter((p, i) => state.showAllPairs || i < PAIRS_SHOWN || p.pair === selected);
+  const shown = filtered.filter((p, i) => state.showAllPairs || i < PAIRS_SHOWN || p.pair === selected);
+
+  $('pairs').hidden = $('pairs-note').hidden = !filtered.length;
+  const empty = $('pairs-empty');
+  empty.hidden = filtered.length > 0;
+  if (!filtered.length) {
+    const msg = query
+      ? `Tidak ada pasar yang cocok dengan "${trimmed}". Hapus kata kunci untuk melihat semua pasar.`
+      : 'Belum ada posisi atau trade. Daftar ini terisi setelah pembelian pertama.';
+    if (empty.textContent !== msg) empty.textContent = msg;
+  }
+  setText('markets-filter-count', `Menampilkan ${shown.length} dari ${list.length} pasar`);
+
+  $('more-pairs').hidden = filtered.length <= PAIRS_SHOWN;
+  setText(
+    'more-pairs',
+    state.showAllPairs
+      ? `Tampilkan ${PAIRS_SHOWN} teratas`
+      : query
+        ? `Tampilkan semua hasil (${filtered.length})`
+        : `Tampilkan semua pasar (${filtered.length})`,
+  );
+
   replaceChanged($('pair-rows'), ...shown.map(p => {
     const row = element('tr', '');
     const name = element('th', '', {scope: 'row'});
@@ -114,9 +143,20 @@ $('pair-rows').addEventListener('click', event => {
   const btn = event.target.closest('button[data-pair]');
   if (btn) goToPairChart(btn.dataset.pair);
 });
+$('markets-filter').addEventListener('input', event => {
+  state.marketsFilter = event.target.value;
+  renderPairTotals(currentPairTotals());
+});
+$('markets-filter-reset').addEventListener('click', () => {
+  const input = $('markets-filter');
+  state.marketsFilter = '';
+  input.value = '';
+  renderPairTotals(currentPairTotals());
+  input.focus();
+});
 $('more-pairs').addEventListener('click', () => {
   state.showAllPairs = !state.showAllPairs;
-  renderPairTotals(state.latestPairs?.totals ?? state.current?.pairs ?? []);
+  renderPairTotals(currentPairTotals());
 });
 
 $('show-chart-pair').addEventListener('click', () => {
